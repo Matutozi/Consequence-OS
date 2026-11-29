@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The site's link preview. Render it with scripts/og-image.sh. -->
+<style>
+  html, body { margin: 0; padding: 0; }
+  body {
+    width: 1200px; height: 630px; box-sizing: border-box;
+    padding: 76px 90px 0;
+    background: #fffefb; color: #222;
+    font-family: "DejaVu Serif", Charter, Georgia, serif;
+  }
+  h1 { font-size: 76px; font-weight: bold; margin: 0 0 14px; letter-spacing: -1px; }
+  p { font-size: 34px; line-height: 1.35; margin: 0 0 44px; color: #333; }
+  table {
+    border-collapse: collapse; background: #f4f2ec;
+    font-family: "DejaVu Sans Mono", "Ubuntu Mono", monospace; font-size: 28px;
+  }
+  td { padding: 9px 26px; }
+  tr:first-child td { padding-top: 22px; }
+  tr:last-child td { padding-bottom: 22px; }
+  .tool { color: #666; }
+  .allow { color: #1a7f37; font-weight: bold; }
+  .ask { color: #9a6700; font-weight: bold; }
+  .deny { color: #cf222e; font-weight: bold; }
+  .url {
+    position: absolute; left: 90px; top: 560px;
+    font-size: 24px; color: #666;
+  }
+</style>
+</head>
+<body>
+  <h1>ConsequenceOS</h1>
+  <p>Rules between your AI agent and the tools it calls,<br>checked outside the model.</p>
+  <table>
+    <tr><td class="tool">Read</td><td>src/main.go</td><td class="allow">allow</td></tr>
+    <tr><td class="tool">Bash</td><td>git status; rm -rf ~</td><td class="ask">ask</td></tr>
+    <tr><td class="tool">Read</td><td>.env</td><td class="deny">deny</td></tr>
+  </table>
+  <div class="url">consequenceos.emmanelsobowale.dev</div>
+</body>
+</html>
