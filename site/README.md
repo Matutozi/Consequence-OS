@@ -42,3 +42,7 @@ sha256sum ~/.consequence/concordium-demo/agent-card.json
 ```
 
 When the two match, press Enter in `setup` to pin the card. For another agent, use its own file name, and add it to `agents/index.html`.
+
+## The link preview
+
+`og.jpg` is the picture LinkedIn, X, Slack and others show when someone shares the site. It's made from `scripts/og-image.html`: change that file, then run `scripts/og-image.sh` (needs `wkhtmltoimage` and the DejaVu fonts) to render it again. Sites keep their own copy of a preview for days, so after changing it, ask LinkedIn for a fresh one with the [Post Inspector](https://www.linkedin.com/post-inspector/).
