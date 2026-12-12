@@ -255,6 +255,8 @@ rules:
 
 ConsequenceOS knows nothing about any one industry: it sees a tool's name and its arguments, so the same engine guards any MCP tool. [`examples/policies.yaml`](examples/policies.yaml) shows the general patterns. Copy what fits into your own `consequence.yaml`, rename its tools and agents for yours, and write policy tests for it (next section).
 
+- [`elections.yaml`](examples/policies/elections.yaml) is for an election-information assistant. No agent declares a result, and publishing and escalating wait for a person. Only the results officer transmits results. Survey answers are read only as aggregates over groups of five or more, and a bulletin that tells people how to vote is refused. Its [tests](examples/policies/elections.test.yaml) cover every rule.
+
 ### Testing a policy
 
 A policy is code, so test it like code. A test file lists calls, and the decision each should get:

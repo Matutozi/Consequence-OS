@@ -56,6 +56,7 @@ test:
 # The shipped config's policy tests; see "Testing a policy" in the README.
 test-policy:
 	go run ./cmd/consequenced -test consequence.test.yaml
+	go run ./cmd/consequenced -test examples/policies/elections.test.yaml
 
 # The Claude Code plugin's launcher, from an empty home: install, starter
 # policy, calls through the hook, and the ways it must fail closed.
