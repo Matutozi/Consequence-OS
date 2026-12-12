@@ -1,0 +1,24 @@
+# main only takes changes that have been through staging. A pull request
+# into main from any other branch fails this check; make it required in
+# main's branch protection so such a pull request can't be merged.
+name: main from staging
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  from-staging:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The pull request comes from staging
+        env:
+          HEAD: ${{ github.head_ref }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ "$HEAD" != staging ] || [ "$SAME_REPO" != true ]; then
+            echo "::error::Pull requests into main must come from this repository's staging branch, not '$HEAD'. Open it against staging instead; see CONTRIBUTING.md."
+            exit 1
+          fi
