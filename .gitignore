@@ -13,3 +13,16 @@ __pycache__/
 /dist/
 
 /docs/roadmap.md
+/docs/review-and-opportunities.md
+/docs/opportunities.md
+/docs/CONTEXT.md
+
+# Generated demo, video, and presentation assets
+/artifacts/
+
+# Local media/presentation production tooling
+/scripts/generate-pitch-deck.mjs
+/scripts/record-hackathon-demo.js
+
+# Repository sponsorship metadata
+/.github/FUNDING.yml

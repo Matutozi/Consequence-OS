@@ -256,10 +256,8 @@ func TestShippedConfigsLoad(t *testing.T) {
 		"CONSEQUENCE_ADMIN_TOKEN": "a", "CONSEQUENCE_SIGNING_KEY_ED25519": "e", "CONSEQUENCE_SIGNING_KEY_MLDSA87": "m",
 		"CONSEQUENCE_KEY_SUPPORT_BOT": "s", "CONSEQUENCE_KEY_RECEIVER_PAYMENTS": "r",
 		"CONSEQUENCE_DATABASE_URL": "postgres://x", "CONSEQUENCE_SMTP_URL": "smtp://mailpit:1025",
-		"CONSEQUENCE_KEY_RECEIVER_ELECTION_DATA": "ed", "CONSEQUENCE_KEY_VOTER_ASSISTANT": "va",
-		"CONSEQUENCE_KEY_RESULTS_OFFICER": "ro", "CONSEQUENCE_KEY_COMMS_OFFICER": "co", "CONSEQUENCE_KEY_ANALYST": "an",
 	})
-	for _, path := range []string{"../../consequence.yaml", "../../deploy/consequence.docker.yaml", "../../examples/policies.yaml", "../../examples/policies/elections.yaml"} {
+	for _, path := range []string{"../../consequence.yaml", "../../deploy/consequence.docker.yaml", "../../examples/policies.yaml"} {
 		t.Run(path, func(t *testing.T) {
 			data, err := os.ReadFile(path)
 			if err != nil {
