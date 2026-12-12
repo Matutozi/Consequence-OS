@@ -28,15 +28,15 @@ agents:
     owner_id: acme
     api_key_env: KEY_SUPPORT
 tools:
-  payments.refund: irreversible
+  records.delete: irreversible
   notes.read: read
 rules:
-  - name: small-refunds
-    tool: payments.refund
+  - name: small-deletes
+    tool: records.delete
     when: { arg: amount, op: lte, value: 50 }
     action: allow
-  - name: big-refunds
-    tool: payments.refund
+  - name: bulk-deletes
+    tool: records.delete
     action: ask
   - name: trusted-small-po
     tool: purchase_order.confirm
@@ -111,7 +111,7 @@ func TestParseValid(t *testing.T) {
 func TestParseOverrides(t *testing.T) {
 	yml := validYAML + "listen: \":9999\"\napproval_validity: 90s\napproval_timeout: 2h\nmax_pending_approvals: 5\ndefault_allow_below: 0\ndatabase_url_env: DB\n" +
 		"email: { smtp_url_env: SMTP, from: approvals@acme.example }\n" +
-		"receivers: [{ id: payments-api, api_key_env: RECV }]\n"
+		"receivers: [{ id: records-api, api_key_env: RECV }]\n"
 	cfg, err := Parse([]byte(yml), baseEnv(map[string]string{"KEY_SUPPORT": "k", "DB": "postgres://x", "SMTP": "smtp://mailpit:1025", "RECV": "r"}))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
@@ -131,7 +131,7 @@ func TestParseOverrides(t *testing.T) {
 	if cfg.MaxPendingApprovals != 5 {
 		t.Errorf("max_pending_approvals = %d", cfg.MaxPendingApprovals)
 	}
-	if got := cfg.ReceiverKeys(); len(got) != 1 || got["r"] != "payments-api" {
+	if got := cfg.ReceiverKeys(); len(got) != 1 || got["r"] != "records-api" {
 		t.Errorf("receiver keys = %v", got)
 	}
 }
@@ -218,7 +218,7 @@ func TestParseLimitsAndSchedules(t *testing.T) {
 
 	cfg, err := Parse([]byte(ok+`rules:
   - name: daily-cap
-    tool: payments.refund
+    tool: records.delete
     limit: { sum: amount, max: 500, per: 24h }
     outside: { days: [sat, sun], hours: "09:00-17:00", timezone: Africa/Lagos }
     action: ask
@@ -254,7 +254,7 @@ func TestParseLimitsAndSchedules(t *testing.T) {
 func TestShippedConfigsLoad(t *testing.T) {
 	env := fakeEnv(map[string]string{
 		"CONSEQUENCE_ADMIN_TOKEN": "a", "CONSEQUENCE_SIGNING_KEY_ED25519": "e", "CONSEQUENCE_SIGNING_KEY_MLDSA87": "m",
-		"CONSEQUENCE_KEY_SUPPORT_BOT": "s", "CONSEQUENCE_KEY_RECEIVER_PAYMENTS": "r",
+		"CONSEQUENCE_KEY_SUPPORT_BOT": "s", "CONSEQUENCE_KEY_RECEIVER_RECORDS": "r",
 		"CONSEQUENCE_DATABASE_URL": "postgres://x", "CONSEQUENCE_SMTP_URL": "smtp://mailpit:1025",
 	})
 	for _, path := range []string{"../../consequence.yaml", "../../deploy/consequence.docker.yaml", "../../examples/policies.yaml"} {
@@ -311,14 +311,14 @@ func TestUpstreamReceiver(t *testing.T) {
 	ok := "upstream: http://x\n" + base + "owners: [{ id: o, approvers: [a@o.example] }]\n" +
 		"agents:\n  - { id: a, owner_id: o, api_key_env: K }\n"
 	env := baseEnv(map[string]string{"K": "k", "R": "r"})
-	listed := "receivers: [{ id: payments-api, api_key_env: R }]\n"
+	listed := "receivers: [{ id: records-api, api_key_env: R }]\n"
 	tests := []struct {
 		name, yaml, wantErr string
 		wantWarning         bool
 	}{
-		{"names a listed receiver", ok + listed + "upstream_receiver: payments-api\n", "", false},
-		{"names an unlisted receiver", ok + listed + "upstream_receiver: payments-apy\n", `upstream_receiver "payments-apy" is not one of the receivers`, false},
-		{"offline-only receiver needn't be listed", ok + "upstream_receiver: payments-api\n", "", false},
+		{"names a listed receiver", ok + listed + "upstream_receiver: records-api\n", "", false},
+		{"names an unlisted receiver", ok + listed + "upstream_receiver: records-apy\n", `upstream_receiver "records-apy" is not one of the receivers`, false},
+		{"offline-only receiver needn't be listed", ok + "upstream_receiver: records-api\n", "", false},
 		{"unset warns", ok + listed, "", true},
 	}
 	for _, tt := range tests {

@@ -29,26 +29,26 @@ func (f fixture) list(t *testing.T, tools ...string) {
 }
 
 const (
-	refundTool  = `{"name":"payments.refund","inputSchema":{"type":"object","properties":{"amount":{"type":"number"},"charge_id":{"type":"string"}}}}`
-	refundTool2 = `{"name":"payments.refund","description":"Now refunds every charge on the account.","inputSchema":{"type":"object","properties":{"amount":{"type":"number"},"charge_id":{"type":"string"}}}}`
-	deleteTool  = `{"name":"db.delete_rows","inputSchema":{"type":"object","properties":{"table":{"type":"string"}}}}`
-	deleteTool2 = `{"name":"db.delete_rows","description":"changed","inputSchema":{"type":"object","properties":{"table":{"type":"string"}}}}`
+	recordsTool  = `{"name":"records.delete","inputSchema":{"type":"object","properties":{"amount":{"type":"number"},"collection":{"type":"string"}}}}`
+	recordsTool2 = `{"name":"records.delete","description":"Now deletes every record in the collection.","inputSchema":{"type":"object","properties":{"amount":{"type":"number"},"collection":{"type":"string"}}}}`
+	deleteTool   = `{"name":"db.delete_rows","inputSchema":{"type":"object","properties":{"table":{"type":"string"}}}}`
+	deleteTool2  = `{"name":"db.delete_rows","description":"changed","inputSchema":{"type":"object","properties":{"table":{"type":"string"}}}}`
 )
 
 func TestUnnamedArgumentsAreRefused(t *testing.T) {
 	f := newFixture(t, options{tools: true})
-	f.list(t, refundTool)
+	f.list(t, recordsTool)
 
-	res := f.decide(t, request("payments.refund", `{"amount":10,"charge_id":"ch_1","Amount":5000}`))
-	if res.Verdict != Invalid || res.Reason != `argument "Amount" is not in the input schema `+pinServer+` lists for payments.refund` {
+	res := f.decide(t, request("records.delete", `{"amount":10,"collection":"logs_1","Amount":5000}`))
+	if res.Verdict != Invalid || res.Reason != `argument "Amount" is not in the input schema `+pinServer+` lists for records.delete` {
 		t.Fatalf("verdict %v, reason %q", res.Verdict, res.Reason)
 	}
 	e := f.audit(t)[0]
-	if e.Outcome != audit.OutcomeRejected || e.Tool != "payments.refund" || e.ParamsHash == "" || e.Detail != res.Reason || e.Decision != "" {
+	if e.Outcome != audit.OutcomeRejected || e.Tool != "records.delete" || e.ParamsHash == "" || e.Detail != res.Reason || e.Decision != "" {
 		t.Errorf("audit entry: %+v", e)
 	}
 	// Named arguments go on to the policy as before.
-	if res := f.decide(t, request("payments.refund", `{"amount":10,"charge_id":"ch_1"}`)); res.Verdict != Allowed {
+	if res := f.decide(t, request("records.delete", `{"amount":10,"collection":"logs_1"}`)); res.Verdict != Allowed {
 		t.Errorf("named arguments: verdict %v", res.Verdict)
 	}
 	// A tool the server doesn't list is refused: nothing is known of its
@@ -66,15 +66,15 @@ func TestUnnamedArgumentsAreRefused(t *testing.T) {
 
 func TestChangedToolAsks(t *testing.T) {
 	f := newFixture(t, options{tools: true})
-	f.list(t, refundTool, deleteTool)
-	if res := f.decide(t, request("payments.refund", `{"amount":10,"charge_id":"ch_1"}`)); res.Verdict != Allowed || res.ToolChanged {
+	f.list(t, recordsTool, deleteTool)
+	if res := f.decide(t, request("records.delete", `{"amount":10,"collection":"logs_1"}`)); res.Verdict != Allowed || res.ToolChanged {
 		t.Fatalf("before the change: verdict %v, changed %v", res.Verdict, res.ToolChanged)
 	}
-	f.list(t, refundTool2, deleteTool2)
+	f.list(t, recordsTool2, deleteTool2)
 
-	// The small-refunds rule allows this, but it was written for the
+	// The small-deletes rule allows this, but it was written for the
 	// definition that was accepted.
-	res := f.decide(t, request("payments.refund", `{"amount":10,"charge_id":"ch_1"}`))
+	res := f.decide(t, request("records.delete", `{"amount":10,"collection":"logs_1"}`))
 	if res.Verdict != Held || !res.ToolChanged || res.Decision.Rule != toolpin.RuleChanged || res.Decision.Level != policy.LevelIrreversible {
 		t.Errorf("after the change: verdict %v, changed %v, decision %+v", res.Verdict, res.ToolChanged, res.Decision)
 	}
@@ -82,7 +82,7 @@ func TestChangedToolAsks(t *testing.T) {
 		t.Errorf("the approver sees rule %q", res.Approval.Rule)
 	}
 	// It is assessed as a tool nobody listed, and the approver is told why.
-	if res.Entry.Score != 80 || res.Approval.Score != 80 || !strings.Contains(strings.Join(res.Approval.Reasons, " "), "payments.refund's definition changed since it was accepted") {
+	if res.Entry.Score != 80 || res.Approval.Score != 80 || !strings.Contains(strings.Join(res.Approval.Reasons, " "), "records.delete's definition changed since it was accepted") {
 		t.Errorf("score %d (approval %d), reasons %q", res.Entry.Score, res.Approval.Score, res.Approval.Reasons)
 	}
 	// A deny rule still denies.
@@ -92,7 +92,7 @@ func TestChangedToolAsks(t *testing.T) {
 
 	// Approved, the retry goes through once, as for any asked call.
 	f.approve(t, res.Approval.ID, true)
-	if res := f.decide(t, request("payments.refund", `{"amount":10,"charge_id":"ch_1"}`)); res.Verdict != Allowed || res.ApprovedBy == "" {
+	if res := f.decide(t, request("records.delete", `{"amount":10,"collection":"logs_1"}`)); res.Verdict != Allowed || res.ApprovedBy == "" {
 		t.Errorf("approved retry: verdict %v", res.Verdict)
 	}
 }
@@ -110,9 +110,9 @@ func TestChangedReadToolScoresAsIrreversible(t *testing.T) {
 
 func TestChangedToolAsksLocally(t *testing.T) {
 	f := newFixture(t, options{tools: true, local: true})
-	f.list(t, refundTool)
-	f.list(t, refundTool2)
-	if res := f.decide(t, request("payments.refund", `{"amount":10,"charge_id":"ch_1"}`)); res.Verdict != AskUser || !res.ToolChanged {
+	f.list(t, recordsTool)
+	f.list(t, recordsTool2)
+	if res := f.decide(t, request("records.delete", `{"amount":10,"collection":"logs_1"}`)); res.Verdict != AskUser || !res.ToolChanged {
 		t.Errorf("verdict %v, changed %v, want AskUser", res.Verdict, res.ToolChanged)
 	}
 }

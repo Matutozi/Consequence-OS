@@ -64,12 +64,12 @@ func payloadOf(t *testing.T, encoded []byte) map[string]any {
 
 func TestIssueV1(t *testing.T) {
 	h := newHarness(t)
-	encoded := h.issueV1(t, "payments-api")
-	r, err := h.checker.Verify(context.Background(), "payments-api", encoded, "purchase_order.confirm", []byte(args))
+	encoded := h.issueV1(t, "records-api")
+	r, err := h.checker.Verify(context.Background(), "records-api", encoded, "purchase_order.confirm", []byte(args))
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
-	if r.Type != verify.ReceiptTypeV1 || r.Audience != "payments-api" || r.Consequence == nil || *r.Consequence != configConsequence {
+	if r.Type != verify.ReceiptTypeV1 || r.Audience != "records-api" || r.Consequence == nil || *r.Consequence != configConsequence {
 		t.Errorf("got type %q, audience %q, consequence %+v", r.Type, r.Audience, r.Consequence)
 	}
 
@@ -87,7 +87,7 @@ func TestIssueRejectsHalfAV1(t *testing.T) {
 	h := newHarness(t)
 	c := configConsequence
 	for name, in := range map[string]Input{
-		"audience without consequence": {Tool: "x", ParamsHash: "sha256:00", Audience: "payments-api"},
+		"audience without consequence": {Tool: "x", ParamsHash: "sha256:00", Audience: "records-api"},
 		"consequence without audience": {Tool: "x", ParamsHash: "sha256:00", Consequence: &c},
 	} {
 		if _, _, err := h.issuer.Issue(in); err == nil {
@@ -98,7 +98,7 @@ func TestIssueRejectsHalfAV1(t *testing.T) {
 
 func TestV1PayloadFitsDraftContentRules(t *testing.T) {
 	h := newHarness(t)
-	if problem := draftContentProblem(payloadOf(t, h.issueV1(t, "payments-api")), 1); problem != "" {
+	if problem := draftContentProblem(payloadOf(t, h.issueV1(t, "records-api")), 1); problem != "" {
 		t.Error(problem)
 	}
 }
@@ -111,13 +111,13 @@ func TestV1Rejects(t *testing.T) {
 	}{
 		{
 			name:    "for another receiver",
-			receipt: func(t *testing.T, h harness) []byte { return h.issueV1(t, "staging-payments") },
+			receipt: func(t *testing.T, h harness) []byte { return h.issueV1(t, "staging-records") },
 			want:    verify.ErrWrongAudience,
 		},
 		{
 			name: "a v1 payload signed as v0",
 			receipt: func(t *testing.T, h harness) []byte {
-				return h.signPayload(t, payloadOf(t, h.issueV1(t, "payments-api")), verify.MediaType)
+				return h.signPayload(t, payloadOf(t, h.issueV1(t, "records-api")), verify.MediaType)
 			},
 			want: verify.ErrMalformed,
 		},
@@ -132,7 +132,7 @@ func TestV1Rejects(t *testing.T) {
 			name: "a v0 receipt naming an audience",
 			receipt: func(t *testing.T, h harness) []byte {
 				p := payloadOf(t, h.issue(t, ""))
-				p["audience"] = "payments-api"
+				p["audience"] = "records-api"
 				return h.signPayload(t, p, verify.MediaType)
 			},
 			want: verify.ErrMalformed,
@@ -140,7 +140,7 @@ func TestV1Rejects(t *testing.T) {
 		{
 			name: "a v1 receipt without an audience",
 			receipt: func(t *testing.T, h harness) []byte {
-				p := payloadOf(t, h.issueV1(t, "payments-api"))
+				p := payloadOf(t, h.issueV1(t, "records-api"))
 				delete(p, "audience")
 				return h.signPayload(t, p, verify.MediaTypeV1)
 			},
@@ -149,7 +149,7 @@ func TestV1Rejects(t *testing.T) {
 		{
 			name: "a v1 receipt without a consequence",
 			receipt: func(t *testing.T, h harness) []byte {
-				p := payloadOf(t, h.issueV1(t, "payments-api"))
+				p := payloadOf(t, h.issueV1(t, "records-api"))
 				delete(p, "consequence")
 				return h.signPayload(t, p, verify.MediaTypeV1)
 			},
@@ -158,7 +158,7 @@ func TestV1Rejects(t *testing.T) {
 		{
 			name: "a score over 100",
 			receipt: func(t *testing.T, h harness) []byte {
-				p := payloadOf(t, h.issueV1(t, "payments-api"))
+				p := payloadOf(t, h.issueV1(t, "records-api"))
 				p["consequence"].(map[string]any)["score"] = 101
 				return h.signPayload(t, p, verify.MediaTypeV1)
 			},
@@ -167,7 +167,7 @@ func TestV1Rejects(t *testing.T) {
 		{
 			name: "a map consequence without its hash",
 			receipt: func(t *testing.T, h harness) []byte {
-				p := payloadOf(t, h.issueV1(t, "payments-api"))
+				p := payloadOf(t, h.issueV1(t, "records-api"))
 				p["consequence"].(map[string]any)["source"] = verify.SourceMap
 				return h.signPayload(t, p, verify.MediaTypeV1)
 			},
@@ -176,7 +176,7 @@ func TestV1Rejects(t *testing.T) {
 		{
 			name: "an unknown field",
 			receipt: func(t *testing.T, h harness) []byte {
-				p := payloadOf(t, h.issueV1(t, "payments-api"))
+				p := payloadOf(t, h.issueV1(t, "records-api"))
 				p["single_use"] = "yes"
 				return h.signPayload(t, p, verify.MediaTypeV1)
 			},
@@ -186,7 +186,7 @@ func TestV1Rejects(t *testing.T) {
 			name: "signatures of two versions",
 			receipt: func(t *testing.T, h harness) []byte {
 				v0 := h.issue(t, "")
-				return mutate(t, h.issueV1(t, "payments-api"), func(s *verify.Signed) {
+				return mutate(t, h.issueV1(t, "records-api"), func(s *verify.Signed) {
 					var other verify.Signed
 					_ = json.Unmarshal(v0, &other)
 					s.Signatures[1] = other.Signatures[1]
@@ -206,7 +206,7 @@ func TestV1Rejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newHarness(t)
-			_, err := h.checker.Verify(context.Background(), "payments-api", tt.receipt(t, h), "purchase_order.confirm", []byte(args))
+			_, err := h.checker.Verify(context.Background(), "records-api", tt.receipt(t, h), "purchase_order.confirm", []byte(args))
 			if !errors.Is(err, tt.want) {
 				t.Errorf("err = %v, want %v", err, tt.want)
 			}
@@ -218,11 +218,11 @@ func TestV1Rejects(t *testing.T) {
 // can only be used by the receiver it names.
 func TestWrongReceiverCannotBurnAV1Receipt(t *testing.T) {
 	h := newHarness(t)
-	receipt := h.issueV1(t, "payments-api")
-	if _, err := h.checker.Verify(context.Background(), "staging-payments", receipt, "purchase_order.confirm", []byte(args)); !errors.Is(err, verify.ErrWrongAudience) {
+	receipt := h.issueV1(t, "records-api")
+	if _, err := h.checker.Verify(context.Background(), "staging-records", receipt, "purchase_order.confirm", []byte(args)); !errors.Is(err, verify.ErrWrongAudience) {
 		t.Fatalf("other receiver: err = %v, want ErrWrongAudience", err)
 	}
-	if _, err := h.checker.Verify(context.Background(), "payments-api", receipt, "purchase_order.confirm", []byte(args)); err != nil {
+	if _, err := h.checker.Verify(context.Background(), "records-api", receipt, "purchase_order.confirm", []byte(args)); err != nil {
 		t.Errorf("the right receiver can't use it after a wrong one tried: %v", err)
 	}
 }
@@ -241,10 +241,10 @@ func TestOfflineAudience(t *testing.T) {
 		audience string
 		want     error
 	}{
-		{"v1 for this receiver", h.issueV1(t, "payments-api"), "payments-api", nil},
-		{"v1 for another receiver", h.issueV1(t, "payments-api"), "staging-payments", verify.ErrWrongAudience},
-		{"v1 with no audience set", h.issueV1(t, "payments-api"), "", verify.ErrWrongAudience},
-		{"v0 is still accepted", h.issue(t, ""), "payments-api", nil},
+		{"v1 for this receiver", h.issueV1(t, "records-api"), "records-api", nil},
+		{"v1 for another receiver", h.issueV1(t, "records-api"), "staging-records", verify.ErrWrongAudience},
+		{"v1 with no audience set", h.issueV1(t, "records-api"), "", verify.ErrWrongAudience},
+		{"v0 is still accepted", h.issue(t, ""), "records-api", nil},
 		{"v0 without an audience set too", h.issue(t, ""), "", nil},
 	}
 	for _, tt := range tests {
@@ -261,25 +261,25 @@ func TestOfflineAudience(t *testing.T) {
 func TestVerifyEndpointChecksAudience(t *testing.T) {
 	h := newHarness(t)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := httptest.NewServer(VerifyHandler(h.checker, map[string]string{"pay-key": "payments-api", "stage-key": "staging-payments"}, log))
+	srv := httptest.NewServer(VerifyHandler(h.checker, map[string]string{"pay-key": "records-api", "stage-key": "staging-records"}, log))
 	defer srv.Close()
 
-	receipt := h.issueV1(t, "payments-api")
+	receipt := h.issueV1(t, "records-api")
 	_, err := verify.NewClient(srv.URL, "stage-key").Verify(context.Background(), receipt, "purchase_order.confirm", []byte(args))
 	if !errors.Is(err, verify.ErrWrongAudience) {
 		t.Errorf("staging receiver: err = %v, want ErrWrongAudience", err)
 	}
 	r, err := verify.NewClient(srv.URL, "pay-key").Verify(context.Background(), receipt, "purchase_order.confirm", []byte(args))
 	if err != nil {
-		t.Fatalf("payments receiver: %v", err)
+		t.Fatalf("records receiver: %v", err)
 	}
-	if r.Audience != "payments-api" || r.Consequence == nil || r.Consequence.Score != 80 {
+	if r.Audience != "records-api" || r.Consequence == nil || r.Consequence.Score != 80 {
 		t.Errorf("the client lost v1 fields: %+v", r)
 	}
 
 	// The answer names the reason, for receivers in other languages.
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+verify.VerifyPath, strings.NewReader(
-		`{"receipt":`+string(h.issueV1(t, "payments-api"))+`,"tool":"purchase_order.confirm","arguments":`+args+`}`))
+		`{"receipt":`+string(h.issueV1(t, "records-api"))+`,"tool":"purchase_order.confirm","arguments":`+args+`}`))
 	req.Header.Set("Authorization", "Bearer stage-key")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

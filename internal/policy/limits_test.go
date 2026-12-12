@@ -97,11 +97,11 @@ func TestLimits(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			limit := tt.limit
-			e, err := NewEngine([]Rule{{Name: "r", Tool: "payments.*", Limit: &limit, Action: ActionAsk}}, nil)
+			e, err := NewEngine([]Rule{{Name: "r", Tool: "records.*", Limit: &limit, Action: ActionAsk}}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			d, err := e.Decide(context.Background(), Call{AgentID: "bot", Tool: "payments.refund", Args: tt.args, At: monday10am}, &tt.usage)
+			d, err := e.Decide(context.Background(), Call{AgentID: "bot", Tool: "records.delete", Args: tt.args, At: monday10am}, &tt.usage)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -114,40 +114,40 @@ func TestLimits(t *testing.T) {
 
 func TestLimitAsksAboutTheRightWindow(t *testing.T) {
 	e, _ := NewEngine([]Rule{
-		{Name: "small", Tool: "payments.refund", When: Conditions{{Arg: "amount", Op: OpLte, Value: 50}}, Action: ActionAllow},
-		{Name: "daily-total", Tool: "payments.refund", Limit: &Limit{Sum: "amount", Max: 2000, Per: 24 * time.Hour}, Action: ActionAsk},
+		{Name: "small", Tool: "records.delete", When: Conditions{{Arg: "amount", Op: OpLte, Value: 50}}, Action: ActionAllow},
+		{Name: "daily-total", Tool: "records.delete", Limit: &Limit{Sum: "amount", Max: 2000, Per: 24 * time.Hour}, Action: ActionAsk},
 	}, nil)
 	u := &fakeUsage{}
 	ctx := context.Background()
 
 	// A rule that matches before the limit rule means usage is never counted.
-	_, _ = e.Decide(ctx, Call{AgentID: "bot", Tool: "payments.refund", Args: map[string]any{"amount": 20.0}, At: monday10am}, u)
+	_, _ = e.Decide(ctx, Call{AgentID: "bot", Tool: "records.delete", Args: map[string]any{"amount": 20.0}, At: monday10am}, u)
 	if len(u.asked) != 0 {
 		t.Errorf("usage counted although an earlier rule matched: %v", u.asked)
 	}
-	_, _ = e.Decide(ctx, Call{AgentID: "bot", Tool: "payments.refund", Args: map[string]any{"amount": 900.0}, At: monday10am}, u)
-	if want := "bot payments.refund 2026-11-01T09:00:00Z amount"; len(u.asked) != 1 || u.asked[0] != want {
+	_, _ = e.Decide(ctx, Call{AgentID: "bot", Tool: "records.delete", Args: map[string]any{"amount": 900.0}, At: monday10am}, u)
+	if want := "bot records.delete 2026-11-01T09:00:00Z amount"; len(u.asked) != 1 || u.asked[0] != want {
 		t.Errorf("asked %v, want [%s]", u.asked, want)
 	}
 
 	// If usage can't be counted, there's no decision: the call must not go through.
 	u.err = errors.New("db down")
-	if _, err := e.Decide(ctx, Call{AgentID: "bot", Tool: "payments.refund", Args: map[string]any{"amount": 900.0}, At: monday10am}, u); err == nil {
+	if _, err := e.Decide(ctx, Call{AgentID: "bot", Tool: "records.delete", Args: map[string]any{"amount": 900.0}, At: monday10am}, u); err == nil {
 		t.Error("expected an error when usage can't be counted")
 	}
 }
 
 func TestUsageHelpers(t *testing.T) {
 	e, _ := NewEngine([]Rule{
-		{Name: "family-total", Tool: "payments.*", Limit: &Limit{Sum: "amount", Max: 500, Per: time.Hour}, Action: ActionAsk},
-		{Name: "family-count", Tool: "payments.*", Limit: &Limit{Max: 10, Per: time.Hour}, Action: ActionAsk},
-		{Name: "refund-total", Tool: "payments.refund", Limit: &Limit{Sum: "fee", Max: 100, Per: 48 * time.Hour}, Action: ActionAsk},
+		{Name: "family-total", Tool: "records.*", Limit: &Limit{Sum: "amount", Max: 500, Per: time.Hour}, Action: ActionAsk},
+		{Name: "family-count", Tool: "records.*", Limit: &Limit{Max: 10, Per: time.Hour}, Action: ActionAsk},
+		{Name: "delete-total", Tool: "records.delete", Limit: &Limit{Sum: "fee", Max: 100, Per: 48 * time.Hour}, Action: ActionAsk},
 		{Name: "plain", Tool: "notes.read", Action: ActionAllow},
 	}, nil)
 	scopes := map[string][]string{
-		"payments.refund": {"payments.*", "payments.refund"}, // sorted, each pattern once
-		"payments.charge": {"payments.*"},
-		"notes.read":      nil,
+		"records.delete": {"records.*", "records.delete"}, // sorted, each pattern once
+		"records.export": {"records.*"},
+		"notes.read":     nil,
 	}
 	for tool, want := range scopes {
 		if got := e.UsageScopes(tool); !slices.Equal(got, want) {
@@ -155,10 +155,10 @@ func TestUsageHelpers(t *testing.T) {
 		}
 	}
 
-	got := e.UsageRecords(Call{AgentID: "bot", Tool: "payments.refund", Args: map[string]any{"amount": 20.0, "fee": -3.0, "note": "x"}, At: monday10am})
+	got := e.UsageRecords(Call{AgentID: "bot", Tool: "records.delete", Args: map[string]any{"amount": 20.0, "fee": -3.0, "note": "x"}, At: monday10am})
 	want := []UsageRecord{
-		{AgentID: "bot", Tool: "payments.*", At: monday10am, Values: map[string]float64{"amount": 20}},
-		{AgentID: "bot", Tool: "payments.refund", At: monday10am, Values: map[string]float64{"fee": 0}}, // never negative
+		{AgentID: "bot", Tool: "records.*", At: monday10am, Values: map[string]float64{"amount": 20}},
+		{AgentID: "bot", Tool: "records.delete", At: monday10am, Values: map[string]float64{"fee": 0}}, // never negative
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("UsageRecords =\n  %+v\nwant\n  %+v", got, want)
@@ -172,10 +172,10 @@ func TestUsageHelpers(t *testing.T) {
 }
 
 func TestGlobLimitCountsItsPattern(t *testing.T) {
-	e, _ := NewEngine([]Rule{{Name: "family", Tool: "payments.*", Limit: &Limit{Max: 10, Per: time.Hour}, Action: ActionAsk}}, nil)
+	e, _ := NewEngine([]Rule{{Name: "family", Tool: "records.*", Limit: &Limit{Max: 10, Per: time.Hour}, Action: ActionAsk}}, nil)
 	u := &fakeUsage{}
-	_, _ = e.Decide(context.Background(), Call{AgentID: "bot", Tool: "payments.refund", At: monday10am}, u)
-	if want := "bot payments.* 2026-11-02T08:00:00Z "; len(u.asked) != 1 || u.asked[0] != want {
+	_, _ = e.Decide(context.Background(), Call{AgentID: "bot", Tool: "records.delete", At: monday10am}, u)
+	if want := "bot records.* 2026-11-02T08:00:00Z "; len(u.asked) != 1 || u.asked[0] != want {
 		t.Errorf("asked %q, want [%q]", u.asked, want)
 	}
 }

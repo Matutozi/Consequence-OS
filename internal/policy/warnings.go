@@ -129,7 +129,7 @@ func formatList(v any) string {
 
 // toolsOverlap reports whether two tool patterns can match the same tool,
 // as far as a quick check can tell: they are equal, or one matches the other
-// read as a name (payments.* overlaps payments.refund).
+// read as a name (records.* overlaps records.delete).
 func toolsOverlap(a, b string) bool {
 	return a == b || matchTool(a, b) || matchTool(b, a)
 }

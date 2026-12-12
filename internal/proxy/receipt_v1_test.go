@@ -17,7 +17,7 @@ func TestForwardedCallsCarryV1(t *testing.T) {
 		wantScore int
 		wantRev   string
 	}{
-		{"irreversible tool", "payments.refund", `{"charge_id":"ch_1","amount":20}`, 80, verify.ReversibilityNone},
+		{"irreversible tool", "records.delete", `{"collection":"logs_1","amount":20}`, 80, verify.ReversibilityNone},
 		{"read tool", "notes.read", `{}`, 0, verify.ReversibilityRead},
 	}
 	for _, tt := range tests {
@@ -27,16 +27,16 @@ func TestForwardedCallsCarryV1(t *testing.T) {
 			got := lastForwarded(t, f)
 
 			// Another receiver refuses it, and can't use it up.
-			if _, err := f.checker.Verify(context.Background(), "payments-staging", []byte(got.header), got.tool, got.arguments); !errors.Is(err, verify.ErrWrongAudience) {
+			if _, err := f.checker.Verify(context.Background(), "records-staging", []byte(got.header), got.tool, got.arguments); !errors.Is(err, verify.ErrWrongAudience) {
 				t.Fatalf("another receiver: err = %v, want wrong audience", err)
 			}
-			r, err := f.checker.Verify(context.Background(), "payments-api", []byte(got.header), got.tool, got.arguments)
+			r, err := f.checker.Verify(context.Background(), "records-api", []byte(got.header), got.tool, got.arguments)
 			if err != nil {
 				t.Fatalf("its receiver: %v", err)
 			}
 			want := verify.Consequence{Score: tt.wantScore, Reversibility: tt.wantRev, Source: verify.SourceConfig}
-			if r.Type != verify.ReceiptTypeV1 || r.Audience != "payments-api" || r.Consequence == nil || *r.Consequence != want {
-				t.Errorf("receipt: type %s, audience %q, consequence %+v; want v1 for payments-api with %+v", r.Type, r.Audience, r.Consequence, want)
+			if r.Type != verify.ReceiptTypeV1 || r.Audience != "records-api" || r.Consequence == nil || *r.Consequence != want {
+				t.Errorf("receipt: type %s, audience %q, consequence %+v; want v1 for records-api with %+v", r.Type, r.Audience, r.Consequence, want)
 			}
 		})
 	}
@@ -44,12 +44,12 @@ func TestForwardedCallsCarryV1(t *testing.T) {
 
 func TestApprovedCallCarriesV1(t *testing.T) {
 	f := newFixture(t, nil)
-	refund := call("payments.refund", `{"charge_id":"ch_1","amount":5000}`)
-	approveDirectly(t, f, approvalID(t, f.do(http.MethodPost, refund, nil).Body.String()), true)
-	f.do(http.MethodPost, refund, nil)
+	del := call("records.delete", `{"collection":"logs_1","amount":5000}`)
+	approveDirectly(t, f, approvalID(t, f.do(http.MethodPost, del, nil).Body.String()), true)
+	f.do(http.MethodPost, del, nil)
 
 	got := lastForwarded(t, f)
-	r, err := f.checker.Verify(context.Background(), "payments-api", []byte(got.header), got.tool, got.arguments)
+	r, err := f.checker.Verify(context.Background(), "records-api", []byte(got.header), got.tool, got.arguments)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestNoReceiverMeansV0(t *testing.T) {
 	f.proxy.receiver = ""
 	f.do(http.MethodPost, call("notes.read", `{}`), nil)
 	got := lastForwarded(t, f)
-	r, err := f.checker.Verify(context.Background(), "payments-api", []byte(got.header), got.tool, got.arguments)
+	r, err := f.checker.Verify(context.Background(), "records-api", []byte(got.header), got.tool, got.arguments)
 	if err != nil {
 		t.Fatal(err)
 	}

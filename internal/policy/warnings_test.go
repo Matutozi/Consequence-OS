@@ -36,7 +36,7 @@ func TestWarnings(t *testing.T) {
 		},
 		{
 			name:  "numbers can't be written two ways",
-			rules: []Rule{{Name: "big", Tool: "payments.refund", When: Conditions{{Arg: "amount", Op: OpGt, Value: 50}}, Action: ActionAsk}},
+			rules: []Rule{{Name: "big", Tool: "records.delete", When: Conditions{{Arg: "amount", Op: OpGt, Value: 50}}, Action: ActionAsk}},
 		},
 		{
 			name:  "ne fails closed",

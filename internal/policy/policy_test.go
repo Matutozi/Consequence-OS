@@ -11,17 +11,17 @@ import (
 // exampleRules mirrors the example policy from the project brief.
 func exampleRules() []Rule {
 	return []Rule{
-		{Name: "small-refunds", Tool: "payments.refund", When: Conditions{{Arg: "amount", Op: OpLte, Value: 50}}, Action: ActionAllow},
-		{Name: "big-refunds", Tool: "payments.refund", Action: ActionAsk},
+		{Name: "small-deletes", Tool: "records.delete", When: Conditions{{Arg: "amount", Op: OpLte, Value: 50}}, Action: ActionAllow},
+		{Name: "bulk-deletes", Tool: "records.delete", Action: ActionAsk},
 		{Name: "no-prod-deletes", Tool: "db.delete*", Action: ActionDeny},
 	}
 }
 
 func exampleLevels() Levels {
 	return Levels{
-		"payments.refund": LevelIrreversible,
-		"notes.read":      LevelRead,
-		"notes.update":    LevelReversible,
+		"records.delete": LevelIrreversible,
+		"notes.read":     LevelRead,
+		"notes.update":   LevelReversible,
 	}
 }
 
@@ -39,12 +39,12 @@ func TestEvaluate(t *testing.T) {
 		wantRule   string
 		wantLevel  Level
 	}{
-		{"small refund allowed", "payments.refund", map[string]any{"amount": 20.0}, ActionAllow, "small-refunds", LevelIrreversible},
-		{"refund at the limit allowed", "payments.refund", map[string]any{"amount": 50.0}, ActionAllow, "small-refunds", LevelIrreversible},
-		{"big refund asks", "payments.refund", map[string]any{"amount": 5000.0}, ActionAsk, "big-refunds", LevelIrreversible},
-		{"refund without amount falls through to ask", "payments.refund", map[string]any{}, ActionAsk, "big-refunds", LevelIrreversible},
-		{"refund with string amount falls through to ask", "payments.refund", map[string]any{"amount": "10"}, ActionAsk, "big-refunds", LevelIrreversible},
-		{"refund with json.Number amount", "payments.refund", map[string]any{"amount": json.Number("12.5")}, ActionAllow, "small-refunds", LevelIrreversible},
+		{"small delete allowed", "records.delete", map[string]any{"amount": 20.0}, ActionAllow, "small-deletes", LevelIrreversible},
+		{"delete at the limit allowed", "records.delete", map[string]any{"amount": 50.0}, ActionAllow, "small-deletes", LevelIrreversible},
+		{"big delete asks", "records.delete", map[string]any{"amount": 5000.0}, ActionAsk, "bulk-deletes", LevelIrreversible},
+		{"delete without amount falls through to ask", "records.delete", map[string]any{}, ActionAsk, "bulk-deletes", LevelIrreversible},
+		{"delete with string amount falls through to ask", "records.delete", map[string]any{"amount": "10"}, ActionAsk, "bulk-deletes", LevelIrreversible},
+		{"delete with json.Number amount", "records.delete", map[string]any{"amount": json.Number("12.5")}, ActionAllow, "small-deletes", LevelIrreversible},
 		{"glob deny", "db.delete_users", nil, ActionDeny, "no-prod-deletes", LevelIrreversible},
 		{"glob deny exact prefix", "db.delete", nil, ActionDeny, "no-prod-deletes", LevelIrreversible},
 		{"default allow for read", "notes.read", nil, ActionAllow, DefaultRule, LevelRead},
@@ -66,15 +66,15 @@ func TestEvaluate(t *testing.T) {
 
 func TestEvaluateFirstMatchWins(t *testing.T) {
 	rules := []Rule{
-		{Name: "deny-all-payments", Tool: "payments.*", Action: ActionDeny},
-		{Name: "allow-refunds", Tool: "payments.refund", Action: ActionAllow},
+		{Name: "deny-all-records", Tool: "records.*", Action: ActionDeny},
+		{Name: "allow-deletes", Tool: "records.delete", Action: ActionAllow},
 	}
 	engine, err := NewEngine(rules, nil)
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
-	got := evaluate(t, engine, "payments.refund", nil)
-	if got.Rule != "deny-all-payments" || got.Action != ActionDeny {
+	got := evaluate(t, engine, "records.delete", nil)
+	if got.Rule != "deny-all-records" || got.Action != ActionDeny {
 		t.Errorf("got %+v, want the first rule to win", got)
 	}
 }
@@ -119,10 +119,10 @@ func TestMatchTool(t *testing.T) {
 		pattern, tool string
 		want          bool
 	}{
-		{"payments.refund", "payments.refund", true},
-		{"payments.refund", "payments.refunds", false},
-		{"payments.*", "payments.refund", true},
-		{"payments.*", "notes.read", false},
+		{"records.delete", "records.delete", true},
+		{"records.delete", "records.deletes", false},
+		{"records.*", "records.delete", true},
+		{"records.*", "notes.read", false},
 		{"db.delete*", "db.delete_all", true},
 		{"*", "anything.at.all", true},
 		{"notes.?ead", "notes.read", true},

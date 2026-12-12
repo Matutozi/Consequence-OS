@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage 3 demo: a $5,000 refund is held, a human approves it, and the retry
+# Stage 3 demo: deleting 5,000 records is held, a human approves it, and the retry
 # goes through once. Run `make mock` and `make run` in two other terminals first.
 #
 # Normally you approve in the browser using the link consequenced prints.
@@ -13,24 +13,24 @@ PROXY="${PROXY:-http://127.0.0.1:8080}"
 AGENT_KEY="${CONSEQUENCE_KEY_SUPPORT_BOT:-dev-support-bot-key}"
 ADMIN_TOKEN="${CONSEQUENCE_ADMIN_TOKEN:-dev-admin-token}"
 VERSION="2026-07-28"
-ARGS='{"charge_id":"ch_123","amount":5000}'
+ARGS='{"collection":"logs_123","count":5000}'
 
 pretty() { if command -v jq >/dev/null; then jq .; else cat; echo; fi; }
 step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 
-refund() {
+delete_records() {
   curl -sS "$PROXY/mcp" \
     -H "Authorization: Bearer $AGENT_KEY" \
     -H "Content-Type: application/json" \
     -H "Accept: application/json, text/event-stream" \
     -H "MCP-Protocol-Version: $VERSION" \
     -H "Mcp-Method: tools/call" \
-    -H "Mcp-Name: payments.refund" \
-    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"payments.refund\",\"arguments\":$ARGS,\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"$VERSION\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+    -H "Mcp-Name: records.delete" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"records.delete\",\"arguments\":$ARGS,\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"$VERSION\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
 }
 
-step "1. The agent asks for a \$5,000 refund: held, with an approval ID"
-first="$(refund)"
+step "1. The agent asks to delete 5,000 records: held, with an approval ID"
+first="$(delete_records)"
 echo "$first" | pretty
 id="$(echo "$first" | grep -o 'apr_[0-9a-f]\{16\}' | head -1)"
 echo "approval ID: $id"
@@ -57,10 +57,10 @@ else
 fi
 
 step "5. The agent retries the exact same call: it goes through to the mock"
-refund | pretty
+delete_records | pretty
 
 step "6. It retries again: one approval is one call, so it's held again"
-refund | pretty
+delete_records | pretty
 
-step "7. The audit log for payments.refund"
-curl -sS "$PROXY/v1/audit?tool=payments.refund&limit=5" -H "Authorization: Bearer $ADMIN_TOKEN" | pretty
+step "7. The audit log for records.delete"
+curl -sS "$PROXY/v1/audit?tool=records.delete&limit=5" -H "Authorization: Bearer $ADMIN_TOKEN" | pretty

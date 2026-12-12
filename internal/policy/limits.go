@@ -17,7 +17,7 @@ import (
 //	limit: { sum: amount, max: 2000, per: 24h } # matches once the day's total would pass 2000
 //
 // Only calls that were forwarded count, per agent and per rule's tool
-// pattern: a limit on payments.* covers refunds, credits and payouts together.
+// pattern: a limit on records.* covers deletes, archives and purges together.
 type Limit struct {
 	Max float64       `yaml:"max"`
 	Per time.Duration `yaml:"per"`
@@ -45,7 +45,7 @@ type UsageCounter interface {
 	// CountUsage returns how many forwarded calls agentID made in scope after
 	// since (not at it: a window of 1h leaves out a call exactly 1h old), and
 	// the total of argument sumArg across them ("" skips the total). A scope
-	// is a limit rule's tool pattern, such as payments.refund or payments.*.
+	// is a limit rule's tool pattern, such as records.delete or records.*.
 	CountUsage(ctx context.Context, agentID, scope string, since time.Time, sumArg string) (count int, sum float64, err error)
 }
 
@@ -53,7 +53,7 @@ type UsageCounter interface {
 // A call covered by several limit scopes is saved once per scope.
 type UsageRecord struct {
 	AgentID string
-	Tool    string // the scope counted: a limit rule's tool pattern, e.g. payments.*
+	Tool    string // the scope counted: a limit rule's tool pattern, e.g. records.*
 	At      time.Time
 	Values  map[string]float64 // the numeric arguments some limit sums, e.g. amount; never negative
 }

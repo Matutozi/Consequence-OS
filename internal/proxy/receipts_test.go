@@ -74,7 +74,7 @@ func withoutReceipt(t *testing.T, body string) string {
 
 func TestAllowedCallCarriesReceipt(t *testing.T) {
 	f := newFixture(t, nil)
-	f.do(http.MethodPost, call("payments.refund", `{"charge_id":"ch_1","amount":20,"note":"<b>"}`), nil)
+	f.do(http.MethodPost, call("records.delete", `{"collection":"logs_1","amount":20,"note":"<b>"}`), nil)
 	got := lastForwarded(t, f)
 
 	if got.header == "" || len(got.meta) == 0 {
@@ -91,11 +91,11 @@ func TestAllowedCallCarriesReceipt(t *testing.T) {
 	}
 
 	// The receiver verifies it against what it actually received.
-	r, err := f.checker.Verify(context.Background(), "payments-api", []byte(got.header), got.tool, got.arguments)
+	r, err := f.checker.Verify(context.Background(), "records-api", []byte(got.header), got.tool, got.arguments)
 	if err != nil {
 		t.Fatalf("receiver could not verify: %v", err)
 	}
-	if r.Decision != verify.DecisionPolicyAllowed || r.ApprovedBy != "" || r.Policy != "small-refunds" ||
+	if r.Decision != verify.DecisionPolicyAllowed || r.ApprovedBy != "" || r.Policy != "small-deletes" ||
 		r.AgentID != "support-bot" || r.OwnerID != "acme" || r.Level != "irreversible" {
 		t.Errorf("receipt = %+v", r)
 	}
@@ -107,24 +107,24 @@ func TestAllowedCallCarriesReceipt(t *testing.T) {
 	}
 
 	// Presenting it a second time fails.
-	if _, err := f.checker.Verify(context.Background(), "payments-api", []byte(got.header), got.tool, got.arguments); !errors.Is(err, verify.ErrAlreadyUsed) {
+	if _, err := f.checker.Verify(context.Background(), "records-api", []byte(got.header), got.tool, got.arguments); !errors.Is(err, verify.ErrAlreadyUsed) {
 		t.Errorf("replay: err = %v", err)
 	}
 }
 
 func TestApprovedCallCarriesHumanReceipt(t *testing.T) {
 	f := newFixture(t, nil)
-	refund := call("payments.refund", `{"charge_id":"ch_1","amount":5000}`)
-	id := approvalID(t, f.do(http.MethodPost, refund, nil).Body.String())
+	del := call("records.delete", `{"collection":"logs_1","amount":5000}`)
+	id := approvalID(t, f.do(http.MethodPost, del, nil).Body.String())
 	approveDirectly(t, f, id, true)
-	f.do(http.MethodPost, refund, nil)
+	f.do(http.MethodPost, del, nil)
 
 	got := lastForwarded(t, f)
-	r, err := f.checker.Verify(context.Background(), "payments-api", []byte(got.header), got.tool, got.arguments)
+	r, err := f.checker.Verify(context.Background(), "records-api", []byte(got.header), got.tool, got.arguments)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Decision != verify.DecisionHumanApproved || r.ApprovedBy != "ada@acme.example" || r.Policy != "big-refunds" {
+	if r.Decision != verify.DecisionHumanApproved || r.ApprovedBy != "ada@acme.example" || r.Policy != "bulk-deletes" {
 		t.Errorf("receipt = %+v", r)
 	}
 }
@@ -147,7 +147,7 @@ func TestAgentCannotSupplyItsOwnReceipt(t *testing.T) {
 
 func TestHeldCallsGetNoReceipt(t *testing.T) {
 	f := newFixture(t, nil)
-	f.do(http.MethodPost, call("payments.refund", `{"amount":5000}`), nil)
+	f.do(http.MethodPost, call("records.delete", `{"amount":5000}`), nil)
 	f.do(http.MethodPost, call("db.delete_users", `{}`), nil)
 	if f.up.count() != 0 {
 		t.Fatal("held or denied calls were forwarded")

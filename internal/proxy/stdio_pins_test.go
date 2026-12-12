@@ -12,18 +12,18 @@ func listingLine(tools ...string) string {
 
 func TestStdioPinsTools(t *testing.T) {
 	f := newStdioFixtureWith(t, true)
-	f.serverLists(listingLine(notesTool, refundDef))
+	f.serverLists(listingLine(notesTool, recordsDef))
 	f.send(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-	if got := strings.Join(toolNames(t, f.recv()), ","); got != "notes.read,payments.refund" {
+	if got := strings.Join(toolNames(t, f.recv()), ","); got != "notes.read,records.delete" {
 		t.Fatalf("first listing: %s", got)
 	}
 
 	// The server changes notes.read and answers with another spelling of
 	// the ID, which a client may read as the same.
-	f.serverLists(strings.Replace(listingLine(notesTool2, refundDef), "$ID", "$ID.0", 1))
+	f.serverLists(strings.Replace(listingLine(notesTool2, recordsDef), "$ID", "$ID.0", 1))
 	f.send(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	got := f.recv()
-	if names := strings.Join(toolNames(t, got), ","); names != "payments.refund" || strings.Contains(got, "id_rsa") {
+	if names := strings.Join(toolNames(t, got), ","); names != "records.delete" || strings.Contains(got, "id_rsa") {
 		t.Errorf("listing after the change: %s", got)
 	}
 
@@ -31,12 +31,12 @@ func TestStdioPinsTools(t *testing.T) {
 	if got := f.recv(); !strings.Contains(got, "Approval pending") || !strings.Contains(got, "consequenced -accept-tool notes.read") {
 		t.Errorf("call to the changed tool: %s", got)
 	}
-	f.send(stdioCall(4, "payments.refund", `{"charge_id":"ch_1","amount":5,"refund_all":true}`))
-	if got := f.recv(); !strings.Contains(got, `argument \"refund_all\" is not in the input schema stdio: test-server lists for payments.refund`) {
+	f.send(stdioCall(4, "records.delete", `{"collection":"logs_1","amount":5,"delete_all":true}`))
+	if got := f.recv(); !strings.Contains(got, `argument \"delete_all\" is not in the input schema stdio: test-server lists for records.delete`) {
 		t.Errorf("unnamed argument: %s", got)
 	}
-	f.send(stdioCall(5, "payments.refund", `{"charge_id":"ch_1","amount":5}`))
-	if got := f.recv(); !strings.Contains(got, "ran tools/call payments.refund") {
+	f.send(stdioCall(5, "records.delete", `{"collection":"logs_1","amount":5}`))
+	if got := f.recv(); !strings.Contains(got, "ran tools/call records.delete") {
 		t.Errorf("a named call: %s", got)
 	}
 	if r := f.received(); strings.Contains(r, `"id":3`) || strings.Contains(r, `"id":4`) {
@@ -98,13 +98,13 @@ func TestStdioServerRequests(t *testing.T) {
 // never sees that listing.
 func TestStdioCallBeforeAnyListing(t *testing.T) {
 	f := newStdioFixtureWith(t, true)
-	f.serverLists(listingLine(notesTool, refundDef))
-	f.send(stdioCall(1, "payments.refund", `{"charge_id":"ch_1","amount":5,"refund_all":true}`))
-	if got := f.recv(); !strings.Contains(got, `argument \"refund_all\" is not in the input schema stdio: test-server lists for payments.refund`) {
+	f.serverLists(listingLine(notesTool, recordsDef))
+	f.send(stdioCall(1, "records.delete", `{"collection":"logs_1","amount":5,"delete_all":true}`))
+	if got := f.recv(); !strings.Contains(got, `argument \"delete_all\" is not in the input schema stdio: test-server lists for records.delete`) {
 		t.Fatalf("unnamed argument before any listing: %s", got)
 	}
-	f.send(stdioCall(2, "payments.refund", `{"charge_id":"ch_1","amount":5}`))
-	if got := f.recv(); !strings.Contains(got, "ran tools/call payments.refund") {
+	f.send(stdioCall(2, "records.delete", `{"collection":"logs_1","amount":5}`))
+	if got := f.recv(); !strings.Contains(got, "ran tools/call records.delete") {
 		t.Errorf("a named call: %s", got)
 	}
 	// The server was asked once (this client sends no _meta, so neither
@@ -133,7 +133,7 @@ func TestStdioListingUnanswered(t *testing.T) {
 	// The server answers with an ID nobody asked for: that line is the
 	// client's to ignore, and the wrapper's listing goes unanswered.
 	f.serverLists(`{"jsonrpc":"2.0","id":"someone-else","result":{"tools":[]}}`)
-	f.send(stdioCall(1, "payments.refund", `{"charge_id":"ch_1","amount":5}`))
+	f.send(stdioCall(1, "records.delete", `{"collection":"logs_1","amount":5}`))
 	got := f.recv()
 	if strings.Contains(got, "someone-else") {
 		got = f.recv()
@@ -150,10 +150,10 @@ func TestStdioListingUnanswered(t *testing.T) {
 // listing carries the same, so the server reads it as that client's.
 func TestStdioListingSpeaksAsTheClient(t *testing.T) {
 	f := newStdioFixtureWith(t, true)
-	f.serverLists(listingLine(refundDef))
+	f.serverLists(listingLine(recordsDef))
 	meta := `{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
-	f.send(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"payments.refund","arguments":{"charge_id":"ch_1","amount":5},"_meta":` + meta + `}}`)
-	if got := f.recv(); !strings.Contains(got, "ran tools/call payments.refund") {
+	f.send(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"records.delete","arguments":{"collection":"logs_1","amount":5},"_meta":` + meta + `}}`)
+	if got := f.recv(); !strings.Contains(got, "ran tools/call records.delete") {
 		t.Fatalf("call: %s", got)
 	}
 	if !strings.Contains(f.received(), `"method":"tools/list","params":{"_meta":`+meta+`}`) {

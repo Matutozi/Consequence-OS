@@ -36,8 +36,8 @@ func TestObserveModeOverHTTP(t *testing.T) {
 		t.Errorf("audit entry: %+v", e)
 	}
 
-	// A big refund would have been held: it goes ahead, and nobody is emailed.
-	if rec := f.do("POST", call("payments.refund", `{"amount":5000}`), nil); !strings.Contains(rec.Body.String(), "from upstream") {
+	// A big delete would have been held: it goes ahead, and nobody is emailed.
+	if rec := f.do("POST", call("records.delete", `{"amount":5000}`), nil); !strings.Contains(rec.Body.String(), "from upstream") {
 		t.Errorf("a held call in observe mode: %s", rec.Body)
 	}
 	if f.approvalLog.String() != "" {
@@ -45,7 +45,7 @@ func TestObserveModeOverHTTP(t *testing.T) {
 	}
 
 	// An allowed call still carries a receipt.
-	f.do("POST", call("payments.refund", `{"amount":20}`), nil)
+	f.do("POST", call("records.delete", `{"amount":20}`), nil)
 	if req, _ := f.up.last(); req.Header.Get(headerReceipt) == "" {
 		t.Error("an allowed call went without a receipt in observe mode")
 	}

@@ -169,7 +169,7 @@ func sentence(a Approval) string {
 	return fmt.Sprintf("%s (owned by %s) wants to %s, %s %s action.", a.AgentID, a.OwnerID, wants(a), article, a.Level)
 }
 
-// wants says what the agent wants to do: "run payments.refund", or for
+// wants says what the agent wants to do: "run records.delete", or for
 // reads "read file:///notes/a" or "get the prompt summarize".
 func wants(a Approval) string {
 	if uri, ok := strings.CutPrefix(a.Tool, policy.ResourcePrefix); ok {

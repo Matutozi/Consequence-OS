@@ -16,18 +16,18 @@ import (
 )
 
 const testPolicy = `
-tools: { payments.refund: irreversible, notes.read: read }
+tools: { records.delete: irreversible, notes.read: read }
 rules:
   - name: daily-cap
-    tool: payments.refund
+    tool: records.delete
     limit: { sum: amount, max: 100, per: 24h }
     action: deny
-  - name: small-refunds
-    tool: payments.refund
+  - name: small-deletes
+    tool: records.delete
     when: { arg: amount, op: lte, value: 50 }
     action: allow
   - name: office-hours-only
-    tool: payments.refund
+    tool: records.delete
     outside: { days: [mon, tue, wed, thu, fri], hours: "09:00-17:00", timezone: UTC }
     action: ask
   - name: compound-shell
@@ -73,22 +73,22 @@ func runFile(t *testing.T, path string) (Report, string) {
 func TestPassingRun(t *testing.T) {
 	rep, out := runFile(t, write(t, `
 cases:
-  - { name: small, tool: payments.refund, args: { amount: 20 }, want: allow, rule: small-refunds }
+  - { name: small, tool: records.delete, args: { amount: 20 }, want: allow, rule: small-deletes }
   - name: over the cap
-    tool: payments.refund
+    tool: records.delete
     args: { amount: 20 }
     before: [{ args: { amount: 40 }, ago: 2h, times: 3 }] # 120 + 20, past 100
     want: deny
     rule: daily-cap
-  - { name: text is not a number, tool: payments.refund, args: { amount: "20" }, want: ask, rule: default }
-  - { name: after hours, tool: payments.refund, args: { amount: 70 }, at: "2026-11-16T20:00:00Z", want: ask, rule: office-hours-only }
+  - { name: text is not a number, tool: records.delete, args: { amount: "20" }, want: ask, rule: default }
+  - { name: after hours, tool: records.delete, args: { amount: 70 }, at: "2026-11-16T20:00:00Z", want: ask, rule: office-hours-only }
   - { name: a read, tool: notes.read, want: allow }
   - name: exactly at the cap is still under it
-    tool: payments.refund
+    tool: records.delete
     args: { amount: 20 }
     before: [{ args: { amount: 40 }, ago: 2h, times: 2 }] # 80 + 20 is 100, not past it
     want: allow
-    rule: small-refunds
+    rule: small-deletes
 `))
 	if rep.Failed() || !strings.Contains(out, "ok: 6 cases") || !strings.Contains(out, "note  no case reaches these rules: compound-shell") {
 		t.Errorf("report:\n%s", out)
@@ -98,15 +98,15 @@ cases:
 func TestFailures(t *testing.T) {
 	_, out := runFile(t, write(t, `
 cases:
-  - { name: wrong action, tool: payments.refund, args: { amount: 20 }, want: deny }
-  - { name: wrong rule, tool: payments.refund, args: { amount: 20 }, want: allow, rule: daily-cap }
+  - { name: wrong action, tool: records.delete, args: { amount: 20 }, want: deny }
+  - { name: wrong rule, tool: records.delete, args: { amount: 20 }, want: allow, rule: daily-cap }
   - { name: no tool, want: allow }
   - { name: bad want, tool: notes.read, want: maybe }
   - { name: bad time, tool: notes.read, at: tomorrow, want: allow }
 `))
 	for _, want := range []string{
-		"FAIL  wrong action: got allow by small-refunds, want deny",
-		"FAIL  wrong rule: got allow by small-refunds, want allow by daily-cap",
+		"FAIL  wrong action: got allow by small-deletes, want deny",
+		"FAIL  wrong rule: got allow by small-deletes, want allow by daily-cap",
 		"FAIL  no tool: it names no tool",
 		`FAIL  bad want: want "maybe" must be allow, ask or deny`,
 		`FAIL  bad time: at "tomorrow" must be a time`,
@@ -122,7 +122,7 @@ func TestEveryRuleRequired(t *testing.T) {
 	rep, out := runFile(t, write(t, `
 require_every_rule: true
 cases:
-  - { tool: payments.refund, args: { amount: 20 }, want: allow }
+  - { tool: records.delete, args: { amount: 20 }, want: allow }
 `))
 	if !rep.Failed() || !strings.Contains(out, "FAIL  no case reaches these rules: daily-cap, office-hours-only, compound-shell") ||
 		!strings.Contains(out, "every case passed, but not every rule is tested") {
@@ -168,15 +168,15 @@ func TestArgumentTypes(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "p.yaml"), []byte(`
 rules:
   - { name: new-year, tool: report, when: { arg: day, op: eq, value: "2026-01-01" }, action: deny }
-  - { name: twenty, tool: refund, when: [{ arg: amount, op: eq, value: 20 }, { arg: items.0.n, op: gte, value: 1.5 }], action: deny }
+  - { name: twenty, tool: records.delete, when: [{ arg: amount, op: eq, value: 20 }, { arg: items.0.n, op: gte, value: 1.5 }], action: deny }
 `), 0o600)
 	path := filepath.Join(dir, "t.yaml")
 	_ = os.WriteFile(path, []byte(`
 config: p.yaml
 cases:
   - { name: a date, tool: report, args: { day: 2026-01-01 }, want: deny, rule: new-year }
-  - { name: numbers, tool: refund, args: { amount: 20, items: [{ n: 2 }] }, want: deny, rule: twenty }
-  - { name: text, tool: refund, args: { amount: "20", items: [{ n: 2 }] }, want: ask }
+  - { name: numbers, tool: records.delete, args: { amount: 20, items: [{ n: 2 }] }, want: deny, rule: twenty }
+  - { name: text, tool: records.delete, args: { amount: "20", items: [{ n: 2 }] }, want: ask }
 `), 0o600)
 	if rep, out := runFile(t, path); rep.Failed() {
 		t.Errorf("report:\n%s", out)
@@ -192,8 +192,8 @@ func TestFileTime(t *testing.T) {
 	rep, out := runFile(t, write(t, `
 at: 2026-11-16T20:00:00Z   # after hours; runFile's now is 10:00
 cases:
-  - { name: after hours by the file's time, tool: payments.refund, args: { amount: 70 }, want: ask, rule: office-hours-only }
-  - { name: a case's own time wins, tool: payments.refund, args: { amount: 70 }, at: "2026-11-16T11:00:00Z", want: ask, rule: default }
+  - { name: after hours by the file's time, tool: records.delete, args: { amount: 70 }, want: ask, rule: office-hours-only }
+  - { name: a case's own time wins, tool: records.delete, args: { amount: 70 }, at: "2026-11-16T11:00:00Z", want: ask, rule: default }
 `))
 	if rep.Failed() {
 		t.Errorf("report:\n%s", out)

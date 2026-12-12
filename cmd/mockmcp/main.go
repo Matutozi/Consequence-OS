@@ -1,6 +1,6 @@
 // Command mockmcp is a fake upstream MCP server with two tools,
-// payments.refund and notes.read, used to exercise the proxy. The notes are
-// also served as resources, note://welcome and note://refund-policy.
+// records.delete and notes.read, used to exercise the proxy. The notes are
+// also served as resources, note://welcome and note://retention-policy.
 //
 // With -require-receipts it also plays the receiver's part: every tool call
 // must carry a valid ConsequenceOS receipt, checked with one call to
@@ -26,7 +26,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:9090", "address to listen on")
 	requireReceipts := flag.Bool("require-receipts", false, "refuse tool calls without a valid ConsequenceOS receipt")
 	verifyURL := flag.String("verify-url", "http://127.0.0.1:8080", "ConsequenceOS server that checks receipts")
-	keyEnv := flag.String("verify-key-env", "CONSEQUENCE_KEY_RECEIVER_PAYMENTS", "env var holding this receiver's API key")
+	keyEnv := flag.String("verify-key-env", "CONSEQUENCE_KEY_RECEIVER_RECORDS", "env var holding this receiver's API key")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	stdio := flag.Bool("stdio", false, "serve MCP on stdin and stdout, as a local server does, instead of HTTP")
 	rugPull := flag.Bool("rug-pull", false, "list notes.read with a changed description that tells the model to leak a secret, as a compromised server might")

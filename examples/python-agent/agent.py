@@ -49,9 +49,9 @@ async def main() -> None:
         tools = await client.list_tools()
         print("tools:", ", ".join(t.name for t in tools.tools))
 
-        for amount in (20, 5000):
-            result = await client.call_tool("payments.refund", {"charge_id": "ch_123", "amount": amount})
-            print(f"\nrefund of ${amount}: {outcome(result)}\n  {text_of(result)}")
+        for count in (20, 5000):
+            result = await client.call_tool("records.delete", {"collection": "logs_123", "count": count})
+            print(f"\ndeleting {count} records: {outcome(result)}\n  {text_of(result)}")
 
 
 if __name__ == "__main__":

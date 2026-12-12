@@ -54,7 +54,7 @@ func TestPromptRules(t *testing.T) {
 		{Name: "big-reports", Tool: "prompt:report", When: Conditions{{Arg: "limit", Op: OpGt, Value: 1000}}, Action: ActionDeny},
 		{Name: "small-reports", Tool: "prompt:report", When: Conditions{{Arg: "limit", Op: OpLte, Value: 100}}, Action: ActionAllow},
 		{Name: "draft-mode", Tool: "prompt:report", When: Conditions{{Arg: "mode", Op: OpEq, Value: "5"}}, Action: ActionAllow},
-		{Name: "big-refunds", Tool: "payments.refund", When: Conditions{{Arg: "amount", Op: OpGt, Value: 1000}}, Action: ActionDeny},
+		{Name: "bulk-deletes", Tool: "records.delete", When: Conditions{{Arg: "amount", Op: OpGt, Value: 1000}}, Action: ActionDeny},
 		{Name: "rest", Tool: "*", Action: ActionAsk},
 	}, nil)
 	if err != nil {
@@ -71,12 +71,12 @@ func TestPromptRules(t *testing.T) {
 		{"prompt:report", map[string]any{"limit": "٥٠٠٠"}, "big-reports"},
 		{"prompt:report", map[string]any{"Limit": "5000"}, "big-reports"}, // any case of the name, as for tools
 		{"prompt:report", map[string]any{"limit": "50"}, "small-reports"},
-		{"prompt:report", map[string]any{"limit": " 50"}, "rest"},     // allow needs a plain decimal
-		{"prompt:report", map[string]any{"limit": "5e1"}, "rest"},     // so does this
-		{"prompt:report", map[string]any{"limit": "lots"}, "rest"},    // not a number at all
-		{"prompt:report", map[string]any{"mode": "5"}, "draft-mode"},  // eq compares the text as sent
-		{"payments.refund", map[string]any{"amount": "5000"}, "rest"}, // tool arguments keep their JSON types
-		{"payments.refund", map[string]any{"amount": 5000.0}, "big-refunds"},
+		{"prompt:report", map[string]any{"limit": " 50"}, "rest"},    // allow needs a plain decimal
+		{"prompt:report", map[string]any{"limit": "5e1"}, "rest"},    // so does this
+		{"prompt:report", map[string]any{"limit": "lots"}, "rest"},   // not a number at all
+		{"prompt:report", map[string]any{"mode": "5"}, "draft-mode"}, // eq compares the text as sent
+		{"records.delete", map[string]any{"amount": "5000"}, "rest"}, // tool arguments keep their JSON types
+		{"records.delete", map[string]any{"amount": 5000.0}, "bulk-deletes"},
 	}
 	for _, tt := range tests {
 		d, err := e.Decide(context.Background(), Call{AgentID: "a", Tool: tt.tool, Args: tt.args}, NoUsage{})

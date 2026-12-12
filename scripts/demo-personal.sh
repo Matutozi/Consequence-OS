@@ -6,7 +6,12 @@
 set -euo pipefail
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# Go marks downloaded modules read-only, so make them writable before
+# removing the folder, or the cleanup fails and the script exits non-zero.
+trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
+# Keep Go's caches where they are, so the build below doesn't download
+# every module into the throwaway home.
+export GOPATH="$(go env GOPATH)" GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)"
 export HOME="$work/home"
 project="$work/project"
 mkdir -p "$HOME" "$project"

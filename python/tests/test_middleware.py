@@ -41,7 +41,7 @@ def make_app(verifier, paths=("/mcp",)):
     return app
 
 
-def tools_call(arguments, meta=None, name="payments.refund"):
+def tools_call(arguments, meta=None, name="records.delete"):
     params = {"name": name, "arguments": arguments}
     if meta is not None:
         params["_meta"] = meta
@@ -68,7 +68,7 @@ def test_valid_receipt_in_header_reaches_the_app(setup):
     resp = client.post("/mcp", json=tools_call({"amount": 20}), headers={"X-Consequence-Receipt": GOOD})
     assert resp.status_code == 200
     assert resp.json()["result"]["receipt_id"] == "rcpt_1"
-    assert v.calls == [(GOOD, "payments.refund", {"amount": 20})]
+    assert v.calls == [(GOOD, "records.delete", {"amount": 20})]
     assert app.state.seen[0]["params"]["arguments"] == {"amount": 20}
 
 
@@ -106,9 +106,9 @@ def test_rejected_receipt_never_reaches_the_app(setup):
 @pytest.mark.parametrize(
     "raw",
     [
-        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"payments.refund","arguments":{"amount":10,"amount":5000}}}',
-        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"payments.refund","arguments":{"amount":10,"Amount":5000}}}',
-        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"payments.refund","arguments":{"amount":NaN}}}',
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"records.delete","arguments":{"count":10,"count":5000}}}',
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"records.delete","arguments":{"count":10,"Count":5000}}}',
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"records.delete","arguments":{"count":NaN}}}',
     ],
 )
 def test_ambiguous_bodies_are_refused_even_with_a_good_receipt(setup, raw):

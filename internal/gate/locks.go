@@ -7,7 +7,7 @@ import "sync"
 //
 // Limit rules use it: from the policy decision until the call is recorded,
 // one agent's calls in one limit scope (a rule's tool pattern, such as
-// payments.*) go one at a time, so two calls racing in parallel can't both
+// records.*) go one at a time, so two calls racing in parallel can't both
 // slip under a limit. This works within one server; servers sharing a
 // database can still overshoot by a call or two at once.
 type keyedLocks struct {
