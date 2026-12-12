@@ -4,6 +4,7 @@
 listen: "0.0.0.0:8080"                  # inside the container; compose publishes it on 127.0.0.1
 public_url: "http://localhost:8080"      # what links in emails point at
 upstream: "http://mockmcp:9090/mcp"
+default_allow_below: 20    # calls no rule matches are allowed when their consequence score is under this
 approval_validity: 10m   # how long an approval stays usable once granted
 approval_timeout: 1h     # how long a held call waits for a decision
 max_pending_approvals: 20  # per agent; past this, new asks are refused, not emailed
@@ -92,4 +93,20 @@ rules:
     action: ask
   - name: no-prod-deletes
     tool: db.delete*
+    action: deny
+  # Reads go past the policy too: resources/read as resource:<uri>, and
+  # prompts/get as prompt:<name>. Unlisted ones are allowed, and audited.
+  # In patterns, * matches across "/", so "resource:file:///etc/*" covers
+  # everything under /etc.
+  - name: retention-policy-is-internal
+    tool: "resource:note://retention-policy"
+    action: deny
+  # The server may ask the user for input mid-call (server:elicitation).
+  # It has no business asking for a password or key: a sign-in belongs on
+  # a sign-in page, which it can send the user to with an elicitation in
+  # mode url. Other server requests (server:sampling, server:roots) are
+  # allowed unless a rule says otherwise, and audited.
+  - name: no-secret-prompts
+    tool: server:elicitation
+    when: { arg: message, op: like, value: ["*password*", "*passphrase*", "*passcode*", "*api key*", "*secret key*", "*private key*", "*seed phrase*", "*recovery phrase*"], fold: true }
     action: deny
