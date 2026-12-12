@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -267,6 +268,45 @@ func TestShippedConfigsLoad(t *testing.T) {
 				t.Errorf("%s: %v", path, err)
 			}
 		})
+	}
+}
+
+// The docker-compose config must apply the same policy as consequence.yaml;
+// only addresses, storage and email may differ. They drifted once, and the
+// quickstart then let the demo read a note the policy calls internal.
+func TestDockerConfigHasTheSamePolicy(t *testing.T) {
+	env := fakeEnv(map[string]string{
+		"CONSEQUENCE_ADMIN_TOKEN": "a", "CONSEQUENCE_SIGNING_KEY_ED25519": "e", "CONSEQUENCE_SIGNING_KEY_MLDSA87": "m",
+		"CONSEQUENCE_KEY_SUPPORT_BOT": "s", "CONSEQUENCE_KEY_RECEIVER_RECORDS": "r",
+		"CONSEQUENCE_DATABASE_URL": "postgres://x", "CONSEQUENCE_SMTP_URL": "smtp://mailpit:1025",
+	})
+	parse := func(path string) *Config {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Parse(data, env)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		return cfg
+	}
+	local, docker := parse("../../consequence.yaml"), parse("../../deploy/consequence.docker.yaml")
+	for _, f := range []struct {
+		name        string
+		local, dock any
+	}{
+		{"tools", local.Tools, docker.Tools},
+		{"rules", local.Rules, docker.Rules},
+		{"default_allow_below", local.DefaultAllowBelow, docker.DefaultAllowBelow},
+		{"agents", local.Agents, docker.Agents},
+		{"owners", local.Owners, docker.Owners},
+		{"receivers", local.Receivers, docker.Receivers},
+		{"upstream_receiver", local.UpstreamReceiver, docker.UpstreamReceiver},
+	} {
+		if !reflect.DeepEqual(f.local, f.dock) {
+			t.Errorf("%s differs between consequence.yaml and deploy/consequence.docker.yaml", f.name)
+		}
 	}
 }
 
