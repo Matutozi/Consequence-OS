@@ -95,11 +95,7 @@ func TestShippedConfigsHaveNoWarnings(t *testing.T) {
 	t.Setenv("CONSEQUENCE_KEY_RECEIVER_PAYMENTS", "dev-receiver")
 	t.Setenv("CONSEQUENCE_SIGNING_KEY_ED25519", os.Getenv("TEST_CONSEQUENCED_ED"))
 	t.Setenv("CONSEQUENCE_SIGNING_KEY_MLDSA87", os.Getenv("TEST_CONSEQUENCED_ML"))
-	// The elections pack's own keys, one per role.
-	for i, k := range []string{"CONSEQUENCE_KEY_RECEIVER_ELECTION_DATA", "CONSEQUENCE_KEY_VOTER_ASSISTANT", "CONSEQUENCE_KEY_RESULTS_OFFICER", "CONSEQUENCE_KEY_COMMS_OFFICER", "CONSEQUENCE_KEY_ANALYST"} {
-		t.Setenv(k, fmt.Sprintf("dev-elections-%d", i))
-	}
-	for _, path := range []string{"../../consequence.yaml", "../../examples/policies.yaml", "../../examples/policies/elections.yaml"} {
+	for _, path := range []string{"../../consequence.yaml", "../../examples/policies.yaml"} {
 		var out bytes.Buffer
 		if err := run(context.Background(), []string{"-config", path, "-check"}, &out); err != nil {
 			t.Fatalf("%s: %v", path, err)
@@ -107,10 +103,23 @@ func TestShippedConfigsHaveNoWarnings(t *testing.T) {
 		if strings.Contains(out.String(), "warnings (") {
 			t.Errorf("%s has policy warnings:\n%s", path, out.String())
 		}
-		// Rules for some agents say whose they are.
-		if strings.HasSuffix(path, "elections.yaml") && !strings.Contains(out.String(), "6. officer-transmits: results.transmit by results-officer -> allow\n") {
-			t.Errorf("-check doesn't say whose rule officer-transmits is:\n%s", out.String())
-		}
+	}
+}
+
+// A rule for some agents says whose it is in -check's list.
+func TestCheckNamesARulesAgents(t *testing.T) {
+	writeTestConfig(t, "") // sets the env vars
+	cfg := strings.Replace(testConfig, "rules:\n", "rules:\n  - name: bot-reads\n    tool: notes.read\n    agents: [support-bot]\n    action: allow\n", 1)
+	path := filepath.Join(t.TempDir(), "consequence.yaml")
+	if err := os.WriteFile(path, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"-config", path, "-check"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "1. bot-reads: notes.read by support-bot -> allow\n") {
+		t.Errorf("-check doesn't say whose rule bot-reads is:\n%s", out.String())
 	}
 }
 
@@ -994,7 +1003,7 @@ func TestShippedPolicyTests(t *testing.T) {
 	for _, k := range []string{"CONSEQUENCE_ADMIN_TOKEN", "CONSEQUENCE_SIGNING_KEY_ED25519", "CONSEQUENCE_KEY_SUPPORT_BOT"} {
 		t.Setenv(k, "")
 	}
-	for _, path := range []string{"../../consequence.test.yaml", "../../examples/policies/elections.test.yaml"} {
+	for _, path := range []string{"../../consequence.test.yaml"} {
 		var out bytes.Buffer
 		if err := run(context.Background(), []string{"-test", path}, &out); err != nil {
 			t.Errorf("%s: %v\n%s", path, err, out.String())
