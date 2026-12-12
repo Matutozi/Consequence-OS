@@ -685,7 +685,9 @@ The Python middleware has its own tests:
 cd python && python -m venv .venv && . .venv/bin/activate && pip install -e '.[test]' && pytest
 ```
 
-CI runs `make lint`, all the Go tests with the race detector (including the Postgres store tests), the Python tests on Python 3.11 and 3.14, and a Docker build, on every push to `main` and every pull request.
+CI runs `make lint`, all the Go tests with the race detector (including the Postgres store tests), the Python tests on Python 3.11 and 3.14, and a Docker build, on every push to `main` or `staging` and every pull request.
+
+Changes go from a feature branch to `staging`, and only `staging` merges into `main`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **Overhead.** On a 2017 laptop CPU (i7-7820HQ), the proxy adds about 1.5 ms to an allowed call. Most of that is signing the receipt with both keys. A denied call takes about 0.05 ms, because it never reaches the upstream. These figures use the in-memory store; with Postgres, each call also waits for one audit write.
 
