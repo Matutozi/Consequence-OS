@@ -157,7 +157,7 @@ func TestServer(t *testing.T) {
 		{
 			name:    "modern Mcp-Name mismatch",
 			body:    modernBody(3, "tools/call", callParams("notes.read", map[string]any{"note_id": "welcome"})),
-			headers: modernHeaders("tools/call", "payments.refund"), wantStatus: 400, wantCode: codeHeaderMismatch,
+			headers: modernHeaders("tools/call", "records.delete"), wantStatus: 400, wantCode: codeHeaderMismatch,
 		},
 		{
 			name:       "modern unsupported version",
@@ -176,22 +176,22 @@ func TestServer(t *testing.T) {
 			headers: modernHeaders("nope", ""), wantStatus: 404, wantCode: codeMethodNotFound,
 		},
 		{
-			name:    "refund succeeds",
-			body:    modernBody(5, "tools/call", callParams("payments.refund", map[string]any{"charge_id": "ch_1", "amount": 5000})),
-			headers: modernHeaders("tools/call", "payments.refund"), wantStatus: 200,
-			check: wantText(false, "Refunded 5000.00 USD on charge ch_1"),
+			name:    "delete succeeds",
+			body:    modernBody(5, "tools/call", callParams("records.delete", map[string]any{"collection": "logs_1", "count": 5000})),
+			headers: modernHeaders("tools/call", "records.delete"), wantStatus: 200,
+			check: wantText(false, "Deleted 5000 records from logs_1"),
 		},
 		{
-			name:    "refund with bad amount is a tool error",
-			body:    modernBody(6, "tools/call", callParams("payments.refund", map[string]any{"charge_id": "ch_1", "amount": -1})),
-			headers: modernHeaders("tools/call", "payments.refund"), wantStatus: 200,
-			check: wantText(true, "amount must be a positive number"),
+			name:    "delete with a bad count is a tool error",
+			body:    modernBody(6, "tools/call", callParams("records.delete", map[string]any{"collection": "logs_1", "count": -1})),
+			headers: modernHeaders("tools/call", "records.delete"), wantStatus: 200,
+			check: wantText(true, "count must be a positive number"),
 		},
 		{
 			name:    "notes.read succeeds",
-			body:    modernBody(7, "tools/call", callParams("notes.read", map[string]any{"note_id": "refund-policy"})),
+			body:    modernBody(7, "tools/call", callParams("notes.read", map[string]any{"note_id": "retention-policy"})),
 			headers: modernHeaders("tools/call", "notes.read"), wantStatus: 200,
-			check: wantText(false, "Refunds over $50"),
+			check: wantText(false, "Deleting more than 50 records"),
 		},
 		{
 			name:    "notes.read unknown note is a tool error",
@@ -204,7 +204,7 @@ func TestServer(t *testing.T) {
 			headers: modernHeaders("resources/list", ""), wantStatus: 200,
 			check: func(t *testing.T, res map[string]any) {
 				list, _ := res["resources"].([]any)
-				if len(list) != 2 || list[0].(map[string]any)["uri"] != "note://refund-policy" {
+				if len(list) != 2 || list[0].(map[string]any)["uri"] != "note://retention-policy" {
 					t.Errorf("resources = %v", res["resources"])
 				}
 			},
@@ -228,7 +228,7 @@ func TestServer(t *testing.T) {
 		{
 			name:    "Mcp-Name must match the resource URI",
 			body:    modernBody(13, "resources/read", map[string]any{"uri": "note://welcome"}),
-			headers: modernHeaders("resources/read", "note://refund-policy"), wantStatus: 400, wantCode: codeHeaderMismatch,
+			headers: modernHeaders("resources/read", "note://retention-policy"), wantStatus: 400, wantCode: codeHeaderMismatch,
 		},
 		{
 			name:    "unknown tool is a protocol error",

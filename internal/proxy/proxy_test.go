@@ -95,8 +95,8 @@ func (b *syncBuffer) String() string {
 // defaultRules is the policy most proxy tests run with.
 func defaultRules() []policy.Rule {
 	return []policy.Rule{
-		{Name: "small-refunds", Tool: "payments.refund", When: policy.Conditions{{Arg: "amount", Op: policy.OpLte, Value: 50}}, Action: policy.ActionAllow},
-		{Name: "big-refunds", Tool: "payments.refund", Action: policy.ActionAsk},
+		{Name: "small-deletes", Tool: "records.delete", When: policy.Conditions{{Arg: "amount", Op: policy.OpLte, Value: 50}}, Action: policy.ActionAllow},
+		{Name: "bulk-deletes", Tool: "records.delete", Action: policy.ActionAsk},
 		{Name: "no-prod-deletes", Tool: "db.delete*", Action: policy.ActionDeny},
 	}
 }
@@ -114,7 +114,7 @@ func newFixtureWithRules(t testing.TB, st store.Store, rules []policy.Rule) fixt
 	srv := httptest.NewServer(up)
 	t.Cleanup(srv.Close)
 
-	engine, err := policy.NewEngine(rules, policy.Levels{"notes.read": policy.LevelRead, "payments.refund": policy.LevelIrreversible})
+	engine, err := policy.NewEngine(rules, policy.Levels{"notes.read": policy.LevelRead, "records.delete": policy.LevelIrreversible})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func newFixtureWithRules(t testing.TB, st store.Store, rules []policy.Rule) fixt
 		Store:          st,
 		Approvals:      svc,
 		Receipts:       receipt.NewIssuer(keys, "http://cos.test", 5*time.Minute, now),
-		Receiver:       "payments-api", // as the shipped configs set it, so receipts are v1
+		Receiver:       "records-api", // as the shipped configs set it, so receipts are v1
 		Log:            discard,
 		Now:            now,
 	}
@@ -213,12 +213,12 @@ func TestProxy(t *testing.T) {
 		{name: "invalid JSON", body: `{"jsonrpc":`, wantStatus: 400, wantInBody: "parse error"},
 		{
 			name:       "duplicate argument key rejected",
-			body:       call("payments.refund", `{"amount":10,"amount":5000}`),
+			body:       call("records.delete", `{"amount":10,"amount":5000}`),
 			wantStatus: 400, wantInBody: "duplicate keys",
 		},
 		{
 			name:       "duplicate tool name rejected",
-			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes.read","name":"payments.refund"}}`,
+			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes.read","name":"records.delete"}}`,
 			wantStatus: 400, wantInBody: "duplicate keys",
 		},
 		{
@@ -228,12 +228,12 @@ func TestProxy(t *testing.T) {
 		},
 		{
 			name:       "case-variant argument rejected",
-			body:       call("payments.refund", `{"amount":10,"Amount":5000}`),
+			body:       call("records.delete", `{"amount":10,"Amount":5000}`),
 			wantStatus: 400, wantInBody: "differ only in letter case",
 		},
 		{
 			name:       "case-variant key deep inside arguments rejected",
-			body:       call("payments.refund", `{"lines":[{"qty":1,"QTY":900}]}`),
+			body:       call("records.delete", `{"lines":[{"qty":1,"QTY":900}]}`),
 			wantStatus: 400, wantInBody: "differ only in letter case",
 		},
 		{
@@ -254,11 +254,11 @@ func TestProxy(t *testing.T) {
 			wantStatus: 200, wantForwarded: true, wantInBody: "from upstream", wantOutcome: audit.OutcomeForwarded,
 		},
 		{
-			name: "small refund allowed", body: call("payments.refund", `{"charge_id":"ch_1","amount":20}`),
+			name: "small delete allowed", body: call("records.delete", `{"collection":"logs_1","amount":20}`),
 			wantStatus: 200, wantForwarded: true, wantInBody: "from upstream", wantOutcome: audit.OutcomeForwarded,
 		},
 		{
-			name: "big refund held", body: call("payments.refund", `{"charge_id":"ch_1","amount":5000}`),
+			name: "big delete held", body: call("records.delete", `{"collection":"logs_1","amount":5000}`),
 			wantStatus: 200, wantInBody: "Approval pending", wantOutcome: audit.OutcomeHeld,
 		},
 		{
@@ -270,7 +270,7 @@ func TestProxy(t *testing.T) {
 			wantStatus: 200, wantInBody: "Approval pending", wantOutcome: audit.OutcomeHeld,
 		},
 		{
-			name: "Mcp-Name mismatch", body: call("notes.read", `{}`), headers: map[string]string{headerName: "payments.refund"},
+			name: "Mcp-Name mismatch", body: call("notes.read", `{}`), headers: map[string]string{headerName: "records.delete"},
 			wantStatus: 400, wantInBody: "Header mismatch", wantOutcome: audit.OutcomeRejected,
 		},
 		{
@@ -283,11 +283,11 @@ func TestProxy(t *testing.T) {
 			wantStatus: 200, wantForwarded: true, wantOutcome: audit.OutcomeForwarded,
 		},
 		{
-			name: "tools/call as notification rejected", body: `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"payments.refund"}}`,
+			name: "tools/call as notification rejected", body: `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"records.delete"}}`,
 			wantStatus: 400, wantInBody: "needs an id", wantOutcome: audit.OutcomeRejected,
 		},
 		{
-			name: "arguments must be an object", body: call("payments.refund", `[5000]`),
+			name: "arguments must be an object", body: call("records.delete", `[5000]`),
 			wantStatus: 400, wantInBody: "must be an object", wantOutcome: audit.OutcomeRejected,
 		},
 		{
@@ -335,7 +335,7 @@ func TestProxy(t *testing.T) {
 
 func TestForwardedRequestIsUntouched(t *testing.T) {
 	f := newFixture(t, nil)
-	body := call("payments.refund", `{ "amount" : 20, "charge_id":"ch_1" }`) // odd spacing must survive
+	body := call("records.delete", `{ "amount" : 20, "collection":"logs_1" }`) // odd spacing must survive
 	rec := f.do(http.MethodPost, body, map[string]string{
 		headerReceipt:         "forged-by-agent",
 		headerProtocolVersion: "2026-07-28",
@@ -366,7 +366,7 @@ func TestForwardedRequestIsUntouched(t *testing.T) {
 
 func TestAuditEntryContents(t *testing.T) {
 	f := newFixture(t, nil)
-	f.do(http.MethodPost, call("payments.refund", `{"charge_id":"ch_secret_123","amount":5000}`), nil)
+	f.do(http.MethodPost, call("records.delete", `{"collection":"logs_secret_123","amount":5000}`), nil)
 
 	entries, _ := f.store.ListAudit(context.Background(), audit.Filter{})
 	if len(entries) != 1 {
@@ -375,9 +375,9 @@ func TestAuditEntryContents(t *testing.T) {
 	e := entries[0]
 	want := audit.Entry{
 		ID: e.ID, Time: time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC),
-		AgentID: "support-bot", OwnerID: "acme", Tool: "payments.refund",
-		ParamsHash: e.ParamsHash, Summary: "payments.refund with amount, charge_id",
-		Level: policy.LevelIrreversible, Score: 80, Decision: policy.ActionAsk, Rule: "big-refunds", Outcome: audit.OutcomeHeld,
+		AgentID: "support-bot", OwnerID: "acme", Tool: "records.delete",
+		ParamsHash: e.ParamsHash, Summary: "records.delete with amount, collection",
+		Level: policy.LevelIrreversible, Score: 80, Decision: policy.ActionAsk, Rule: "bulk-deletes", Outcome: audit.OutcomeHeld,
 		ApprovalID: e.ApprovalID,
 		Seq:        1, PrevHash: "", Hash: e.Hash, // the first entry in the chain
 	}
@@ -391,14 +391,14 @@ func TestAuditEntryContents(t *testing.T) {
 		t.Errorf("params hash = %q", e.ParamsHash)
 	}
 	raw, _ := json.Marshal(e)
-	if strings.Contains(string(raw), "ch_secret_123") || strings.Contains(string(raw), "5000") {
+	if strings.Contains(string(raw), "logs_secret_123") || strings.Contains(string(raw), "5000") {
 		t.Errorf("audit entry leaks argument values: %s", raw)
 	}
 }
 
 func TestHeldResultShape(t *testing.T) {
 	f := newFixture(t, nil)
-	rec := f.do(http.MethodPost, call("payments.refund", `{"amount":5000}`), nil)
+	rec := f.do(http.MethodPost, call("records.delete", `{"amount":5000}`), nil)
 
 	var resp struct {
 		ID     int `json:"id"`
@@ -420,7 +420,7 @@ func TestHeldResultShape(t *testing.T) {
 	}
 
 	// A legacy client (no per-request _meta) gets no resultType.
-	legacy := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"payments.refund","arguments":{"amount":5000}}}`
+	legacy := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"records.delete","arguments":{"amount":5000}}}`
 	rec = f.do(http.MethodPost, legacy, nil)
 	if strings.Contains(rec.Body.String(), "resultType") {
 		t.Errorf("legacy result should not carry resultType: %s", rec.Body)

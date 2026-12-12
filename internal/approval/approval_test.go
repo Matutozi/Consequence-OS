@@ -43,10 +43,10 @@ func newEnv(t *testing.T) env {
 
 func request(amount string) approval.Request {
 	return approval.Request{
-		AgentID: "support-bot", OwnerID: "acme", Tool: "payments.refund",
-		ParamsHash: "sha256:" + amount, Summary: "payments.refund with amount",
+		AgentID: "support-bot", OwnerID: "acme", Tool: "records.delete",
+		ParamsHash: "sha256:" + amount, Summary: "records.delete with amount",
 		Arguments: []byte(`{"amount":` + amount + `,"note":"<script>alert(1)</script>"}`),
-		Level:     policy.LevelIrreversible, Rule: "big-refunds",
+		Level:     policy.LevelIrreversible, Rule: "bulk-deletes",
 	}
 }
 
@@ -336,7 +336,7 @@ func TestPageShowsArgumentsSafely(t *testing.T) {
 	if strings.Contains(body, "<script>alert") || !strings.Contains(body, "&lt;script&gt;") {
 		t.Error("argument values are not HTML-escaped")
 	}
-	if !strings.Contains(body, "support-bot (owned by acme) wants to run payments.refund, an irreversible action.") {
+	if !strings.Contains(body, "support-bot (owned by acme) wants to run records.delete, an irreversible action.") {
 		t.Error("plain-words sentence missing")
 	}
 }
@@ -484,12 +484,12 @@ func TestPageDescribesReads(t *testing.T) {
 func TestPageShowsScoreAndReasons(t *testing.T) {
 	e := newEnv(t)
 	req := request("5000")
-	req.Score, req.Reasons = 82, []string{"payments.refund is listed as irreversible in the tools map.", "It moves <money>."}
+	req.Score, req.Reasons = 82, []string{"records.delete is listed as irreversible in the tools map.", "It moves <money>."}
 	id := e.check(t, req).Approval.ID
 	rec := httptest.NewRecorder()
 	newServer(e).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/approvals/"+id, nil))
 	body := rec.Body.String()
-	for _, want := range []string{"Consequence score <strong>82</strong> of 100", "<li>payments.refund is listed as irreversible in the tools map.</li>", "It moves &lt;money&gt;."} {
+	for _, want := range []string{"Consequence score <strong>82</strong> of 100", "<li>records.delete is listed as irreversible in the tools map.</li>", "It moves &lt;money&gt;."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page does not contain %q", want)
 		}

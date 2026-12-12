@@ -22,7 +22,7 @@ def client_answering(status, body, seen=None):
     return Client("http://cos.test/", "recv-key", http=http)
 
 
-def verify(client, receipt=RECEIPT, tool="payments.refund", arguments=None):
+def verify(client, receipt=RECEIPT, tool="records.delete", arguments=None):
     return asyncio.run(client.verify(receipt, tool, arguments))
 
 
@@ -35,7 +35,7 @@ def test_valid_receipt_is_returned_and_request_is_right():
     req = seen[0]
     assert str(req.url) == "http://cos.test/v1/receipts/verify"
     assert req.headers["authorization"] == "Bearer recv-key"
-    assert json.loads(req.content) == {"receipt": RECEIPT, "tool": "payments.refund", "arguments": {"amount": 20}}
+    assert json.loads(req.content) == {"receipt": RECEIPT, "tool": "records.delete", "arguments": {"amount": 20}}
 
 
 @pytest.mark.parametrize(
@@ -60,7 +60,7 @@ def test_v1_receipt_fields_come_through():
     v1 = {
         "type": "consequenceos.receipt.v1",
         "receipt_id": "rcpt_1",
-        "audience": "payments-api",
+        "audience": "records-api",
         "consequence": {"score": 80, "reversibility": "none", "source": "config"},
     }
     assert verify(client_answering(200, {"valid": True, "receipt": v1})) == v1

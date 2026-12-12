@@ -17,7 +17,7 @@ bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
 cat > "$work/policy.yaml" <<YAML
 state_dir: $work/state
-tools: { notes.read: read, payments.refund: irreversible }
+tools: { notes.read: read, records.delete: irreversible }
 rules:
   - { name: notes, tool: notes.read, action: allow }
 YAML

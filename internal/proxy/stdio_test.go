@@ -116,12 +116,12 @@ const stdioServerName = "stdio: test-server"
 func newStdioFixtureWith(t *testing.T, pins bool, edits ...func(*StdioOptions)) *stdioFixture {
 	t.Helper()
 	engine, err := policy.NewEngine([]policy.Rule{
-		{Name: "small-refunds", Tool: "payments.refund", When: policy.Conditions{{Arg: "amount", Op: policy.OpLte, Value: 50}}, Action: policy.ActionAllow},
-		{Name: "big-refunds", Tool: "payments.refund", Action: policy.ActionAsk},
+		{Name: "small-deletes", Tool: "records.delete", When: policy.Conditions{{Arg: "amount", Op: policy.OpLte, Value: 50}}, Action: policy.ActionAllow},
+		{Name: "bulk-deletes", Tool: "records.delete", Action: policy.ActionAsk},
 		{Name: "no-deletes", Tool: "db.delete*", Action: policy.ActionDeny},
 		{Name: "no-password-prompts", Tool: "server:elicitation", When: policy.Conditions{{Arg: "message", Op: policy.OpLike, Value: "*password*", Fold: true}}, Action: policy.ActionDeny},
 		{Name: "anything-else", Tool: "*", Action: policy.ActionAllow},
-	}, policy.Levels{"payments.refund": policy.LevelIrreversible})
+	}, policy.Levels{"records.delete": policy.LevelIrreversible})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,8 +273,8 @@ func TestStdio(t *testing.T) {
 	}
 	f.send(`{"jsonrpc":"2.0","method":"notifications/initialized"}`) // passes through, unanswered
 
-	f.send(stdioCall(2, "payments.refund", `{"amount":20}`))
-	if got := f.recv(); !strings.Contains(got, `"id":2`) || !strings.Contains(got, "ran tools/call payments.refund") {
+	f.send(stdioCall(2, "records.delete", `{"amount":20}`))
+	if got := f.recv(); !strings.Contains(got, `"id":2`) || !strings.Contains(got, "ran tools/call records.delete") {
 		t.Errorf("an allowed call: %s", got)
 	}
 
@@ -283,7 +283,7 @@ func TestStdio(t *testing.T) {
 		t.Errorf("a denied call: %s", got)
 	}
 
-	f.send(stdioCall(4, "payments.refund", `{"amount":5000}`))
+	f.send(stdioCall(4, "records.delete", `{"amount":5000}`))
 	held := f.recv()
 	if !strings.Contains(held, "Approval pending") || !strings.Contains(held, "consequenced -approve apr_") {
 		t.Fatalf("a held call: %s", held)
@@ -301,15 +301,15 @@ func TestStdio(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Close()
-	f.send(stdioCall(5, "payments.refund", `{"amount":5000}`))
-	if got := f.recv(); !strings.Contains(got, `"id":5`) || !strings.Contains(got, "ran tools/call payments.refund") {
+	f.send(stdioCall(5, "records.delete", `{"amount":5000}`))
+	if got := f.recv(); !strings.Contains(got, `"id":5`) || !strings.Contains(got, "ran tools/call records.delete") {
 		t.Errorf("the approved retry: %s", got)
 	}
 
 	// Refused before the policy runs, as the HTTP proxy refuses them.
 	for _, bad := range []struct{ line, want string }{
 		{`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"x","name":"db.delete_rows"}}`, "duplicate keys"},
-		{`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"payments.refund","arguments":{"amount":10,"Amount":5000}}}`, "differ only in letter case"},
+		{`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"records.delete","arguments":{"amount":10,"Amount":5000}}}`, "differ only in letter case"},
 		{`[` + stdioCall(8, "x", `{}`) + `]`, "batch"},
 		{stdioCall(9, "resource:note://x", `{}`), "may not start with resource:"},
 		{`not json`, "parse error"},
@@ -339,7 +339,7 @@ func TestStdio(t *testing.T) {
 		t.Errorf("the server didn't get what should pass through:\n%s", got)
 	}
 	if strings.Count(got, `"amount":5000`) != 1 {
-		t.Errorf("the held refund should reach the server once, after approval:\n%s", got)
+		t.Errorf("the held delete should reach the server once, after approval:\n%s", got)
 	}
 
 	st, err = store.OpenFile(f.stateDir, store.FileOptions{ReadOnly: true})
@@ -385,11 +385,11 @@ func TestStdioStateDirBusy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	f.send(stdioCall(1, "payments.refund", `{"amount":20}`))
+	f.send(stdioCall(1, "records.delete", `{"amount":20}`))
 	if got := f.recv(); !strings.Contains(got, "call not forwarded") || !strings.Contains(got, `"error"`) {
 		t.Errorf("answer = %s", got)
 	}
-	if strings.Contains(f.received(), "payments.refund") {
+	if strings.Contains(f.received(), "records.delete") {
 		t.Error("a call was forwarded without a decision")
 	}
 }

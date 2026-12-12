@@ -9,7 +9,7 @@ MOCK_ADDR ?= 127.0.0.1:9090
 # real signing keys with `go run ./cmd/consequenced -genkeys` or `make env`.
 # "export X ?= v" keeps a value .env already gave X, and exports it either way.
 export CONSEQUENCE_KEY_SUPPORT_BOT ?= dev-support-bot-key
-export CONSEQUENCE_KEY_RECEIVER_PAYMENTS ?= dev-payments-receiver-key
+export CONSEQUENCE_KEY_RECEIVER_RECORDS ?= dev-records-receiver-key
 export CONSEQUENCE_ADMIN_TOKEN ?= dev-admin-token
 export CONSEQUENCE_SIGNING_KEY_ED25519 ?= DtGH8ZUfSXLicN70bT3ZFCAY92rPDxyTXs4CTRnQkGA
 export CONSEQUENCE_SIGNING_KEY_MLDSA87 ?= d981o8Ahw7SPWkniT-C-PSaH-CDeOSX9aZCCf4OfeYI
@@ -35,7 +35,7 @@ mock:
 demo:
 	./scripts/demo.sh
 
-# Same setup; you approve the held refund in the browser when asked.
+# Same setup; you approve the held delete in the browser when asked.
 demo-approval:
 	./scripts/demo-approval.sh
 

@@ -104,7 +104,7 @@ func (c *Client) Verify(ctx context.Context, receipt []byte, tool string, argume
 // doesn't have. With Refresh set, Offline then gets the keys again, at
 // most once every RefreshEvery, and tries once more:
 //
-//	v := &verify.Offline{Keys: keys, Audience: "payments-api",
+//	v := &verify.Offline{Keys: keys, Audience: "records-api",
 //		Refresh: func(ctx context.Context) (*verify.KeySet, error) {
 //			return verify.FetchKeys(ctx, nil, "https://consequence.example")
 //		}}

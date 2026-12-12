@@ -85,8 +85,8 @@ func TestAudit(t *testing.T) {
 	forEachStore(t, func(t *testing.T, st Store) {
 		ctx := context.Background()
 		seed := []audit.Entry{
-			{Time: at, AgentID: "bot-a", OwnerID: "o", Tool: "payments.refund", Decision: policy.ActionAllow, Outcome: audit.OutcomeForwarded, ReceiptID: "rcpt_1", Score: 80},
-			{Time: at.Add(1 * time.Minute), AgentID: "bot-a", OwnerID: "o", Tool: "payments.refund", Decision: policy.ActionAsk, Outcome: audit.OutcomeHeld, ApprovalID: "apr_1"},
+			{Time: at, AgentID: "bot-a", OwnerID: "o", Tool: "records.delete", Decision: policy.ActionAllow, Outcome: audit.OutcomeForwarded, ReceiptID: "rcpt_1", Score: 80},
+			{Time: at.Add(1 * time.Minute), AgentID: "bot-a", OwnerID: "o", Tool: "records.delete", Decision: policy.ActionAsk, Outcome: audit.OutcomeHeld, ApprovalID: "apr_1"},
 			{Time: at.Add(2 * time.Minute), AgentID: "bot-b", OwnerID: "o", Tool: "db.delete_users", Decision: policy.ActionDeny, Outcome: audit.OutcomeBlocked},
 			{Time: at.Add(3 * time.Minute), AgentID: "bot-b", OwnerID: "o", Tool: "notes.read", Decision: policy.ActionAllow, Outcome: audit.OutcomeForwarded},
 		}
@@ -105,13 +105,13 @@ func TestAudit(t *testing.T) {
 			filter    audit.Filter
 			wantTools []string // in the order returned
 		}{
-			{"all, newest first", audit.Filter{}, []string{"notes.read", "db.delete_users", "payments.refund", "payments.refund"}},
+			{"all, newest first", audit.Filter{}, []string{"notes.read", "db.delete_users", "records.delete", "records.delete"}},
 			{"by agent", audit.Filter{AgentID: "bot-b"}, []string{"notes.read", "db.delete_users"}},
-			{"by tool", audit.Filter{Tool: "payments.refund"}, []string{"payments.refund", "payments.refund"}},
-			{"by decision", audit.Filter{Decision: policy.ActionAllow}, []string{"notes.read", "payments.refund"}},
+			{"by tool", audit.Filter{Tool: "records.delete"}, []string{"records.delete", "records.delete"}},
+			{"by decision", audit.Filter{Decision: policy.ActionAllow}, []string{"notes.read", "records.delete"}},
 			{"since is inclusive", audit.Filter{Since: at.Add(2 * time.Minute)}, []string{"notes.read", "db.delete_users"}},
-			{"until is exclusive", audit.Filter{Until: at.Add(1 * time.Minute)}, []string{"payments.refund"}},
-			{"combined", audit.Filter{AgentID: "bot-a", Decision: policy.ActionAsk}, []string{"payments.refund"}},
+			{"until is exclusive", audit.Filter{Until: at.Add(1 * time.Minute)}, []string{"records.delete"}},
+			{"combined", audit.Filter{AgentID: "bot-a", Decision: policy.ActionAsk}, []string{"records.delete"}},
 			{"limit", audit.Filter{Limit: 1}, []string{"notes.read"}},
 			{"no match", audit.Filter{AgentID: "nobody"}, nil},
 		}
@@ -173,10 +173,10 @@ func TestConcurrentAppends(t *testing.T) {
 
 func pendingApproval(id, hash string) approval.Approval {
 	return approval.Approval{
-		ID: id, AgentID: "bot", OwnerID: "acme", Tool: "payments.refund", ParamsHash: hash,
-		Summary: "payments.refund with amount", Arguments: []byte(`{"amount":5000}`),
-		Level: policy.LevelIrreversible, Score: 80, Reasons: []string{"payments.refund is listed as irreversible in the tools map."},
-		Rule: "big-refunds", Status: approval.StatusPending, CreatedAt: at,
+		ID: id, AgentID: "bot", OwnerID: "acme", Tool: "records.delete", ParamsHash: hash,
+		Summary: "records.delete with amount", Arguments: []byte(`{"amount":5000}`),
+		Level: policy.LevelIrreversible, Score: 80, Reasons: []string{"records.delete is listed as irreversible in the tools map."},
+		Rule: "bulk-deletes", Status: approval.StatusPending, CreatedAt: at,
 		Tokens: []approval.ApproverToken{
 			{Approver: "ada@acme.example", Hash: sha256.Sum256([]byte("ada-secret"))},
 			{Approver: "bo@acme.example", Hash: sha256.Sum256([]byte("bo-secret"))},
@@ -201,8 +201,8 @@ func TestApprovals(t *testing.T) {
 		}{
 			{"get", func() (approval.Approval, error) { return st.GetApproval(ctx, "apr_3") }, "apr_3", nil},
 			{"get missing", func() (approval.Approval, error) { return st.GetApproval(ctx, "apr_9") }, "", approval.ErrNotFound},
-			{"latest wins", func() (approval.Approval, error) { return st.FindLatestApproval(ctx, "bot", "payments.refund", "h1") }, "apr_2", nil},
-			{"other agent", func() (approval.Approval, error) { return st.FindLatestApproval(ctx, "other", "payments.refund", "h1") }, "", approval.ErrNotFound},
+			{"latest wins", func() (approval.Approval, error) { return st.FindLatestApproval(ctx, "bot", "records.delete", "h1") }, "apr_2", nil},
+			{"other agent", func() (approval.Approval, error) { return st.FindLatestApproval(ctx, "other", "records.delete", "h1") }, "", approval.ErrNotFound},
 			{"use before approval", func() (approval.Approval, error) { return st.UseApproval(ctx, "apr_2", at) }, "", approval.ErrNotUsable},
 			{"use missing", func() (approval.Approval, error) { return st.UseApproval(ctx, "apr_9", at) }, "", approval.ErrNotFound},
 			{"approve", func() (approval.Approval, error) {
@@ -431,12 +431,12 @@ func TestUsage(t *testing.T) {
 	forEachStore(t, func(t *testing.T, st Store) {
 		ctx := context.Background()
 		records := []policy.UsageRecord{
-			{AgentID: "bot", Tool: "payments.refund", At: at.Add(-25 * time.Hour), Values: map[string]float64{"amount": 1000}}, // outside a 24h window
-			{AgentID: "bot", Tool: "payments.refund", At: at.Add(-2 * time.Hour), Values: map[string]float64{"amount": 120.5}},
-			{AgentID: "bot", Tool: "payments.refund", At: at.Add(-time.Hour), Values: map[string]float64{"amount": 30}},
-			{AgentID: "bot", Tool: "payments.refund", At: at},                                              // no summed values
-			{AgentID: "other", Tool: "payments.refund", At: at, Values: map[string]float64{"amount": 999}}, // another agent
-			{AgentID: "bot", Tool: "payments.charge", At: at, Values: map[string]float64{"amount": 999}},   // another tool
+			{AgentID: "bot", Tool: "records.delete", At: at.Add(-25 * time.Hour), Values: map[string]float64{"amount": 1000}}, // outside a 24h window
+			{AgentID: "bot", Tool: "records.delete", At: at.Add(-2 * time.Hour), Values: map[string]float64{"amount": 120.5}},
+			{AgentID: "bot", Tool: "records.delete", At: at.Add(-time.Hour), Values: map[string]float64{"amount": 30}},
+			{AgentID: "bot", Tool: "records.delete", At: at},                                              // no summed values
+			{AgentID: "other", Tool: "records.delete", At: at, Values: map[string]float64{"amount": 999}}, // another agent
+			{AgentID: "bot", Tool: "records.export", At: at, Values: map[string]float64{"amount": 999}},   // another tool
 		}
 		for _, r := range records {
 			if err := st.RecordUsage(ctx, r); err != nil {
@@ -458,7 +458,7 @@ func TestUsage(t *testing.T) {
 			{"everything", at.Add(-48 * time.Hour), "amount", 4, 1150.5},
 		}
 		for _, tt := range tests {
-			count, sum, err := st.CountUsage(ctx, "bot", "payments.refund", tt.since, tt.sumArg)
+			count, sum, err := st.CountUsage(ctx, "bot", "records.delete", tt.since, tt.sumArg)
 			if err != nil || count != tt.wantCount || sum != tt.wantSum {
 				t.Errorf("%s: got (%d, %g, %v), want (%d, %g)", tt.name, count, sum, err, tt.wantCount, tt.wantSum)
 			}
@@ -468,7 +468,7 @@ func TestUsage(t *testing.T) {
 		if err != nil || n == 0 {
 			t.Fatalf("prune: %d, %v", n, err)
 		}
-		if count, _, _ := st.CountUsage(ctx, "bot", "payments.refund", at.Add(-48*time.Hour), ""); count != 3 {
+		if count, _, _ := st.CountUsage(ctx, "bot", "records.delete", at.Add(-48*time.Hour), ""); count != 3 {
 			t.Errorf("after prune: %d calls, want 3", count)
 		}
 	})
@@ -499,7 +499,7 @@ func TestAuditChain(t *testing.T) {
 		for i := 0; i < 5; i++ {
 			// Nanoseconds are rounded away, so the hash still matches after a database round trip.
 			e, err := st.AppendAudit(ctx, audit.Entry{Time: at.Add(time.Duration(i)*time.Second + 789), AgentID: "bot", OwnerID: "o",
-				Tool: "payments.refund", Outcome: audit.OutcomeForwarded})
+				Tool: "records.delete", Outcome: audit.OutcomeForwarded})
 			if err != nil {
 				t.Fatal(err)
 			}

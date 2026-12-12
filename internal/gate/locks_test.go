@@ -7,12 +7,12 @@ import (
 
 func TestLockAll(t *testing.T) {
 	var k keyedLocks
-	unlock := k.lockAll("bot\x00", []string{"payments.*", "payments.refund"})
+	unlock := k.lockAll("bot\x00", []string{"records.*", "records.delete"})
 
 	// A call sharing one scope has to wait for the first to finish.
 	got := make(chan struct{})
 	go func() {
-		k.lockAll("bot\x00", []string{"payments.*"})() // blocks until the first call unlocks
+		k.lockAll("bot\x00", []string{"records.*"})() // blocks until the first call unlocks
 		close(got)
 	}()
 	select {

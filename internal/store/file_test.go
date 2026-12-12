@@ -42,7 +42,7 @@ func appendEntries(t *testing.T, st Store, n int) []audit.Entry {
 	var out []audit.Entry
 	for i := 0; i < n; i++ {
 		e, err := st.AppendAudit(context.Background(), audit.Entry{Time: at.Add(time.Duration(i) * time.Second), AgentID: "bot", OwnerID: "o",
-			Tool: "payments.refund", Summary: "payments.refund with amount", Outcome: audit.OutcomeForwarded, Score: 80})
+			Tool: "records.delete", Summary: "records.delete with amount", Outcome: audit.OutcomeForwarded, Score: 80})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +87,7 @@ func TestFileSurvivesARestart(t *testing.T) {
 	if err := st.MarkReceiptUsed(ctx, "rcpt_1", at, at.Add(5*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.RecordUsage(ctx, policy.UsageRecord{AgentID: "bot", Tool: "payments.*", At: at, Values: map[string]float64{"amount": 60}}); err != nil {
+	if err := st.RecordUsage(ctx, policy.UsageRecord{AgentID: "bot", Tool: "records.*", At: at, Values: map[string]float64{"amount": 60}}); err != nil {
 		t.Fatal(err)
 	}
 	used, _ := st.GetApproval(ctx, "apr_used")
@@ -108,7 +108,7 @@ func TestFileSurvivesARestart(t *testing.T) {
 	if err := st.MarkReceiptUsed(ctx, "rcpt_1", at, at.Add(5*time.Minute)); !errors.Is(err, verify.ErrAlreadyUsed) {
 		t.Errorf("replayed receipt: err = %v, want ErrAlreadyUsed", err)
 	}
-	if n, sum, _ := st.CountUsage(ctx, "bot", "payments.*", at.Add(-time.Hour), "amount"); n != 1 || sum != 60 {
+	if n, sum, _ := st.CountUsage(ctx, "bot", "records.*", at.Add(-time.Hour), "amount"); n != 1 || sum != 60 {
 		t.Errorf("usage after restart = %d calls, %v total", n, sum)
 	}
 	// New entries carry on the same chain.
@@ -136,12 +136,12 @@ func TestJournalKeepsEveryField(t *testing.T) {
 	a.ExpiresAt, a.DecidedAt, a.DecidedBy = at.Add(time.Hour), at.Add(time.Minute), "ada@acme.example"
 	a.ValidUntil, a.UsedAt, a.Status = at.Add(11*time.Minute), at.Add(2*time.Minute), approval.StatusUsed
 	e := audit.Entry{
-		ID: "aud_1", Time: at, AgentID: "bot", OwnerID: "o", Tool: "payments.refund", ParamsHash: "sha256:p",
-		Summary: "payments.refund with amount", Level: policy.LevelIrreversible, Score: 80, Decision: policy.ActionAsk,
-		Rule: "big-refunds", Outcome: audit.OutcomeForwarded, ApprovalID: "apr_1", ReceiptID: "rcpt_1",
+		ID: "aud_1", Time: at, AgentID: "bot", OwnerID: "o", Tool: "records.delete", ParamsHash: "sha256:p",
+		Summary: "records.delete with amount", Level: policy.LevelIrreversible, Score: 80, Decision: policy.ActionAsk,
+		Rule: "bulk-deletes", Outcome: audit.OutcomeForwarded, ApprovalID: "apr_1", ReceiptID: "rcpt_1",
 		Detail: "d", Seq: 7, PrevHash: "sha256:prev", Hash: "sha256:h",
 	}
-	u := policy.UsageRecord{AgentID: "bot", Tool: "payments.*", At: at, Values: map[string]float64{"amount": 12.5}}
+	u := policy.UsageRecord{AgentID: "bot", Tool: "records.*", At: at, Values: map[string]float64{"amount": 12.5}}
 	for _, v := range []any{a, e, u} {
 		requireEveryField(t, v)
 	}
@@ -406,7 +406,7 @@ func TestCompaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, when := range []time.Time{at.Add(-48 * time.Hour), at} {
-		if err := st.RecordUsage(ctx, policy.UsageRecord{AgentID: "bot", Tool: "payments.*", At: when, Values: map[string]float64{"amount": 10}}); err != nil {
+		if err := st.RecordUsage(ctx, policy.UsageRecord{AgentID: "bot", Tool: "records.*", At: when, Values: map[string]float64{"amount": 10}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -448,7 +448,7 @@ func TestCompaction(t *testing.T) {
 	if err := st.MarkReceiptUsed(ctx, "rcpt_b", at, at.Add(time.Hour)); !errors.Is(err, verify.ErrAlreadyUsed) {
 		t.Errorf("rcpt_b after compaction: %v, want ErrAlreadyUsed", err)
 	}
-	if n, _, _ := st.CountUsage(ctx, "bot", "payments.*", at.Add(-72*time.Hour), ""); n != 1 {
+	if n, _, _ := st.CountUsage(ctx, "bot", "records.*", at.Add(-72*time.Hour), ""); n != 1 {
 		t.Errorf("usage after compaction = %d, want 1", n)
 	}
 }

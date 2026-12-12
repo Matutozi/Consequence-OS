@@ -31,10 +31,10 @@ Any action an agent takes through an MCP tool, and anything it reads through MCP
 | Code | Ask before `github.merge_pull_request` into `acme/api` |
 | Email | Ask once `email.send` passes 50 messages an hour |
 | Infrastructure | Ask before `k8s.scale_deployment` outside office hours |
-| Money | Allow refunds up to $50, and ask once a day's total passes $2,000 |
+| Bulk changes | Allow deleting up to 50 records at once, and ask once a day's total passes 2,000 |
 | Reading data | Deny reading `resource:file:///etc/*`, and ask before reading customer records |
 
-All of these, written out, are in [examples/policies.yaml](examples/policies.yaml). The quickstart below uses refunds only because they're easy to picture.
+All of these, written out, are in [examples/policies.yaml](examples/policies.yaml). The quickstart below uses `records.delete`, a sample tool on a mock server.
 
 It can also guard **Claude Code's own tools**, such as file edits and shell commands, which don't go through MCP. It runs as a hook on your machine, with no server and no database. Install it as a Claude Code plugin with `/plugin install consequenceos --marketplace Matutozi/Consequence-OS`, or set it up with `consequenced -init claude-code`. See [ConsequenceOS on your own machine](docs/personal.md).
 
@@ -60,7 +60,7 @@ You need Docker and `openssl`. You'll create two files, `consequence.env` (secre
 ```bash
 # 1. Secrets: receipt signing keys from the image itself, plus random API keys.
 docker run --rm ghcr.io/matutozi/consequence-os -genkeys > consequence.env
-for v in CONSEQUENCE_ADMIN_TOKEN CONSEQUENCE_KEY_SUPPORT_BOT CONSEQUENCE_KEY_RECEIVER_PAYMENTS; do
+for v in CONSEQUENCE_ADMIN_TOKEN CONSEQUENCE_KEY_SUPPORT_BOT CONSEQUENCE_KEY_RECEIVER_RECORDS; do
   echo "$v=$(openssl rand -hex 32)" >> consequence.env
 done
 
@@ -90,7 +90,7 @@ Agents now connect to `http://<this host>:8080/mcp`. Some things to know:
   - **Files** (`state_dir: ~/.consequence`) are for one machine, with no database. See [Keeping state in files](#keeping-state-in-files).
   - **Memory** is used when neither is set. Everything is lost on restart, including the list of used receipts. A receipt taken just before a restart could then be used again until it expires (5 minutes by default), by a receiver that checks receipts through ConsequenceOS. Use files or Postgres wherever a receiver does.
 
-## Quickstart: a held $5,000 refund in under 10 minutes
+## Quickstart: a held bulk delete in under 10 minutes
 
 You need Docker (with Compose), `git`, `curl` and `make`.
 
@@ -103,7 +103,7 @@ make up
 `make up` writes a `.env` file with fresh random secrets, then builds and starts four containers:
 - ConsequenceOS on port 8080;
 - Postgres;
-- a mock payments server on port 9090, which requires receipts;
+- a mock tool server on port 9090, which requires receipts;
 - Mailpit, a local inbox that catches approval emails, on port 8025.
 
 The first build takes a minute or two.
@@ -114,10 +114,10 @@ Now play the agent:
 ./scripts/demo-approval.sh
 ```
 
-1. The agent asks for a **$5,000 refund**. Policy says refunds over $50 need a human, so the call is **held**. The agent gets an approval ID to show its user.
+1. The agent asks to **delete 5,000 records**. Policy says deleting more than 50 needs a human, so the call is **held**. The agent gets an approval ID to show its user.
 2. The agent tries to approve its own request and gets **403**, because only the approver's link can decide.
 3. The script pauses. Open **http://localhost:8025**, open the email to `ada@acme.example`, follow its link, and click **Approve**. Then press Enter in the terminal.
-4. The agent retries the same call. It goes through with a signed `human_approved` receipt, and the mock refunds $5,000.
+4. The agent retries the same call. It goes through with a signed `human_approved` receipt, and the mock deletes the 5,000 records.
 5. It retries once more and is held again, because one approval covers one call.
 
 Then see the receiver refuse anything without a receipt:
@@ -126,7 +126,7 @@ Then see the receiver refuse anything without a receipt:
 ./scripts/demo-receipts.sh
 ```
 
-This calls the mock payments server directly, skipping ConsequenceOS, and gets `403 no receipt was provided`. A forged receipt gets 403 too.
+This calls the mock tool server directly, skipping ConsequenceOS, and gets `403 no receipt was provided`. A forged receipt gets 403 too.
 
 To read the audit log:
 
@@ -169,7 +169,7 @@ consequenced -report -since 7d
 #
 # Stopped, or would have been, by rule:
 #   RULE             CALLS  WHAT                               TOOLS
-#   big-refunds      31     would have been held for approval  payments.refund (31)
+#   bulk-deletes      31     would have been held for approval  records.delete (31)
 #   no-prod-deletes  13     would have been blocked            db.delete_rows (13)
 ```
 
@@ -202,15 +202,15 @@ Policy lives in `consequence.yaml`. Rules are checked top to bottom and the firs
 ```yaml
 tools:                          # consequence level per tool, set by you, never by the tool itself
   notes.read: read
-  payments.refund: irreversible # tools not listed count as irreversible
+  records.delete: irreversible  # tools not listed count as irreversible
 
 rules:
-  - name: small-refunds
-    tool: payments.refund
-    when: { arg: amount, op: lte, value: 50 }
+  - name: small-deletes
+    tool: records.delete
+    when: { arg: count, op: lte, value: 50 }
     action: allow
-  - name: big-refunds
-    tool: payments.refund
+  - name: bulk-deletes
+    tool: records.delete
     action: ask
   - name: small-po-trusted-supplier
     tool: purchase_order.confirm
@@ -228,7 +228,7 @@ rules:
 - **Text is matched exactly,** unless the condition says `fold: true`. Then outer spaces are ignored and letter case doesn't matter, so `"Production "` matches `production`. It works with `eq`, `ne`, `in`, `not_in`, `like` and `not_like`.
 - **Argument names in another letter case:** many tool servers read `Environment` as `environment`. So deny rules, ask rules and limits also match an argument whose name differs only in case. Allow rules need the exact name, and a variant falls through and asks. Either way, a variant can only make the policy stricter.
 - **Nested arguments:** `arg` can be a dotted path, for tools that nest their arguments. `options.environment` is a field of an object, `items.*.amount` is the amount of every item in a list, and `items.0.amount` the first item's. A deny or ask rule matches when **any** value the path finds matches. An allow rule needs **every** value to match, and none missing: if one item lacks `amount`, or has the wrong type, the allow doesn't match and the call falls through. So one bad item can't ride along with good ones. `limit: { sum: items.*.amount }` adds up every item. An argument whose own name contains a dot still matches by that whole name.
-- **Missing or wrong-type arguments:** if the argument is missing or the wrong type (for example the amount sent as the text `"10"`), the condition doesn't match and the next rule is checked.
+- **Missing or wrong-type arguments:** if the argument is missing or the wrong type (for example a count sent as the text `"10"`), the condition doesn't match and the next rule is checked.
 - **When nothing matches:** calls scoring under `default_allow_below` are allowed and everything else asks. With the default scores, read tools are allowed and everything else asks.
 - **Globs:** `*` matches any run of characters and `?` any one, including `/`. So `resource:file:///etc/*` covers everything under `/etc`, and a catch-all `*` covers reads as well as tools.
 - **Roles:** `agents: [pu-officer]` limits a rule to calls from those agents, by their `id`; without it, a rule applies to every agent. IDs are compared exactly, and an agent's ID comes from the key it authenticates with, so it can't claim another's. Every agent named must be one the config has (or the local modes' `local_agent`), since a misspelt name would leave a deny rule matching no one. A role is an allow for the agents who hold it, followed by a rule for everyone else:
@@ -265,22 +265,22 @@ config: consequence.yaml        # the policy to test, relative to this file
 at: 2026-11-16T10:00:00+01:00   # a fixed time, so time-window rules give the same answer every run
 require_every_rule: true        # fail if some rule is reached by no case
 cases:
-  - name: a small refund goes through
-    tool: payments.refund
-    args: { charge_id: ch_1, amount: 20 }
+  - name: 20 records can be deleted
+    tool: records.delete
+    args: { collection: logs_1, count: 20 }
     want: allow
-    rule: small-refunds          # optional: the rule that should decide
-  - name: small refunds stop at 500 a day
-    tool: payments.refund
-    args: { charge_id: ch_1, amount: 20 }
-    before: [{ args: { amount: 50 }, ago: 3h, times: 10 }]   # earlier calls, for limit rules
+    rule: small-deletes          # optional: the rule that should decide
+  - name: small deletes stop at 500 records a day
+    tool: records.delete
+    args: { collection: logs_1, count: 20 }
+    before: [{ args: { count: 50 }, ago: 3h, times: 10 }]   # earlier calls, for limit rules
     want: ask
 ```
 
 ```bash
 consequenced -test consequence.test.yaml
-# ok    a small refund goes through: allow by small-refunds
-# FAIL  small refunds stop at 500 a day: got allow by small-refunds, want ask
+# ok    20 records can be deleted: allow by small-deletes
+# FAIL  small deletes stop at 500 records a day: got allow by small-deletes, want ask
 # FAIL: 1 of 2 cases
 ```
 
@@ -294,29 +294,29 @@ A rule can also match on how much an agent has already done, or on when the call
 
 ```yaml
 rules:
-  # From an agent's 11th refund in 24 hours, ask a human.
-  - name: refund-burst
-    tool: payments.refund
+  # From an agent's 11th delete in 24 hours, ask a human.
+  - name: delete-burst
+    tool: records.delete
     limit: { max: 10, per: 24h }
     action: ask
 
-  # Small refunds go through on their own, up to $500 a day per agent.
-  - name: small-refunds-daily-cap
-    tool: payments.refund
-    when: { arg: amount, op: lte, value: 50 }
-    limit: { sum: amount, max: 500, per: 24h }
+  # Small deletes go through on their own, up to 500 records a day per agent.
+  - name: daily-delete-cap
+    tool: records.delete
+    when: { arg: count, op: lte, value: 50 }
+    limit: { sum: count, max: 500, per: 24h }
     action: ask
 
-  # Outside office hours, every refund asks.
-  - name: after-hours-refunds
-    tool: payments.refund
+  # Outside office hours, every delete asks.
+  - name: after-hours-deletes
+    tool: records.delete
     outside: { days: [mon, tue, wed, thu, fri], hours: "09:00-17:00", timezone: Africa/Lagos }
     action: ask
 ```
 
 - **`limit`** counts this agent's forwarded calls to the rule's tools in a rolling window that ends now. It matches when this call would go over: the 11th call for `max: 10`, or a total past `max` with `sum`. Held, blocked and rejected calls don't count. Only the summed numbers are stored, never the other arguments.
-- **Globs count together.** A limit on `payments.*` covers refunds, credits and payouts as one total. A call also counts towards every other limit that covers it, such as one on `payments.refund` alone.
-- **Negative amounts always match** a `sum` limit, so the rule's action applies, normally `ask`. A negative amount would otherwise lower the total and make room for later calls. Totals never go down.
+- **Globs count together.** A limit on `records.*` covers deletes, archives and purges as one total. A call also counts towards every other limit that covers it, such as one on `records.delete` alone.
+- **Negative numbers always match** a `sum` limit, so the rule's action applies, normally `ask`. A negative number would otherwise lower the total and make room for later calls. Totals never go down.
 - **`during`** and **`outside`** take `days` (optional, `mon` to `sun`), `hours` (optional, like `09:00-17:00`; it can run past midnight, like `22:00-06:00`) and a required `timezone`. The start time is included and the end time isn't.
 - **Concurrency:** on one server, one agent's calls covered by the same limit are decided one at a time, so parallel calls can't all slip under a limit. Several servers sharing a database can overshoot by a call or two when calls arrive at the same moment.
 - **Failures:** if usage can't be counted, the call isn't forwarded.
@@ -324,14 +324,14 @@ rules:
 To try a time window without waiting for it, pass `-at`. Limits count as if the agent had made no calls yet:
 
 ```bash
-go run ./cmd/consequenced -tool payments.refund -args '{"amount":20}' -at 2026-11-02T22:00:00Z
+go run ./cmd/consequenced -tool records.delete -args '{"count":20}' -at 2026-11-02T22:00:00Z
 ```
 
 To see what the policy would do with one call, without starting anything:
 
 ```bash
-go run ./cmd/consequenced -tool payments.refund -args '{"amount":5000}'
-# tool=payments.refund level=irreversible action=ask rule=big-refunds
+go run ./cmd/consequenced -tool records.delete -args '{"count":5000}'
+# tool=records.delete level=irreversible action=ask rule=bulk-deletes
 ```
 
 ### Reads
@@ -366,7 +366,7 @@ Levels, rules and approvals go by tool name. So a server could change what `note
 - **Pinned:** the tool's name, title, description, input schema and annotations are hashed and kept, with the definition itself. Reordered keys or reformatted numbers don't count as a change, and nor do fields like `outputSchema`, `icons` and `_meta`.
 - **Changed:** when a listing shows a definition other than the pinned one, that tool is **left out of the listing**, so its new description never reaches the model. Its calls **ask**, even when an allow rule matches, since the rules were written for the old definition. A deny rule still denies. The held message says the tool changed. A server that goes back to the pinned definition is listed as before.
 - **Accepting a change:** `consequenced -tools` lists the pins and any waiting changes. `consequenced -accept-tool notes.read` shows the change as a diff and asks on the terminal, like `-approve`, so an agent running shell commands can't accept a change to a tool it uses. `-server` picks the server when two have changed a tool of the same name.
-- **Arguments the schema doesn't name** are refused, before the policy sees the call. For example, a `refund_all` the schema never mentioned, or `Environment` beside the schema's `environment`. At each level the schema describes as an object, every key must be one of its `properties`, unless that level sets `additionalProperties`. `{"type": "object"}` with no properties, MCP's form for a tool without arguments, takes none. The refusal is a tool error result, which says which argument it was, so the agent can retry without it. A level that combines schemas (`$ref`, `anyOf`, `oneOf` and the like) isn't checked. For a server whose schemas leave out arguments it really takes, set `tool_pins: { unnamed_arguments: allow }`.
+- **Arguments the schema doesn't name** are refused, before the policy sees the call. For example, a `delete_all` the schema never mentioned, or `Environment` beside the schema's `environment`. At each level the schema describes as an object, every key must be one of its `properties`, unless that level sets `additionalProperties`. `{"type": "object"}` with no properties, MCP's form for a tool without arguments, takes none. The refusal is a tool error result, which says which argument it was, so the agent can retry without it. A level that combines schemas (`$ref`, `anyOf`, `oneOf` and the like) isn't checked. For a server whose schemas leave out arguments it really takes, set `tool_pins: { unnamed_arguments: allow }`.
 - **Rules that never match:** `-tools` also warns about rules on an argument that no tool they cover has in its schema, and suggests the path it may have meant: `rule "no-prod-deletes": db.delete_rows has no argument environment in its schema, so the rule never matches it; did you mean options.environment?`
 - **Fails closed:** if the pins can't be read or saved, the listing isn't passed on, and the call isn't forwarded. The same goes for a listing that can't be read the same way by every parser: duplicate keys, invalid UTF-8, or the `NaN` that some parsers accept. And it goes for a listing compressed when it wasn't asked to be.
 - **Calls before any listing:** every MCP client lists a server's tools before calling them, but a hostile agent needn't. So a call to a tool that isn't pinned yet makes ConsequenceOS list the server's tools itself first, the same way the agent would have: with the agent's protocol version and session, and with the upstream's token when there is one. The listing goes no further than the pins. Then the call is checked as usual. A tool that still isn't pinned is one the server doesn't list, and its calls are refused. If the server's tool list can't be read, the call isn't forwarded. A burst of first calls lists once.
@@ -469,22 +469,22 @@ A receipt is a JWS in **General JSON Serialization** over an **RFC 8785 canonica
   "approved_by": "ada@acme.example",
   "decision": "human_approved",
   "action": {
-    "tool": "payments.refund",
+    "tool": "records.delete",
     "params_hash": "sha256:3fe581c7…",
-    "summary": "payments.refund with amount, charge_id"
+    "summary": "records.delete with count, collection"
   },
   "level": "irreversible",
-  "policy": "big-refunds",
-  "audience": "payments-api",
+  "policy": "bulk-deletes",
+  "audience": "records-api",
   "consequence": { "score": 80, "reversibility": "none", "source": "config" },
   "issued_at": "2026-11-02T10:14:00Z",
   "expires_at": "2026-11-02T10:19:00Z"
 }
 ```
 
-- **`audience`:** the receiver the call was sent to, set by `upstream_receiver`. Any other receiver refuses the receipt with `wrong_audience`, so a receipt for production payments can't be spent on staging, and another receiver can't use it up.
+- **`audience`:** the receiver the call was sent to, set by `upstream_receiver`. Any other receiver refuses the receipt with `wrong_audience`, so a receipt for production can't be spent on staging, and another receiver can't use it up.
 - **`consequence`:** how serious ConsequenceOS judged the action (see [Consequence](#consequence)). `score` runs from 0 to 100. `reversibility` is `read`, `reversible`, `compensable` or `none`. `source` is `config` or `map`, and a `map` consequence also carries the `map_hash` of the map that judged it.
-- **`params_hash`:** SHA-256 of the canonical JSON of the tool's arguments. If anything changes $4,800 to $48,000 on the way, the hashes differ and the receiver refuses.
+- **`params_hash`:** SHA-256 of the canonical JSON of the tool's arguments. If anything changes 4,800 to 48,000 on the way, the hashes differ and the receiver refuses.
 - **`decision`:** `policy_allowed` when a rule allowed the call, `human_approved` when a named approver did. A receiver can demand the second kind.
 - **Single use:** a receipt works once, and the verify endpoint records each use.
 - **Size:** a receipt is about 7.3 KB, mostly the ML-DSA-87 signature. If a proxy in front of your receiver limits headers to 8 KB (nginx's default), read it from `params._meta` instead; the middleware falls back to `_meta` automatically.
@@ -504,7 +504,7 @@ import "github.com/matutozi/consequence-os/pkg/verify"
 
 // Every tools/call must carry a valid receipt for exactly that tool and those
 // arguments, or it's refused with 403 before your handler runs.
-receiverKey := os.Getenv("CONSEQUENCE_KEY_RECEIVER_PAYMENTS")
+receiverKey := os.Getenv("CONSEQUENCE_KEY_RECEIVER_RECORDS")
 guard := verify.Middleware(verify.NewClient("http://consequence-os:8080", receiverKey), nil)
 mux.Handle("/mcp", guard(yourMCPServer))
 ```
@@ -513,7 +513,7 @@ Inside your handler, `verify.FromContext(r.Context())` returns the verified rece
 
 `verify.NewClient` makes one call per tool call, to `POST /v1/receipts/verify`. That one call checks the signatures, the expiry, the audience, the tool, the arguments and single use. The server knows the audience from the receiver's key.
 
-The verify endpoint needs a receiver key. Each check uses the receipt up, so without a key anyone could use receipts up before the real receiver sees them. List each receiver under `receivers` in the config, with the env var that holds its key, and give the receiver the same key. With no receivers listed, the endpoint refuses every call. To check without contacting the server, use `&verify.Offline{Audience: "payments-api", Refresh: ...}`, with your own receiver ID and a `Refresh` that calls `verify.FetchKeys`. It fetches the keys on the first receipt, and again when a receipt names a key it doesn't have, as happens after a [key rotation](docs/receivers.md#rotating-the-signing-keys). Offline checking can't enforce single use, so keep your own record of used receipt IDs.
+The verify endpoint needs a receiver key. Each check uses the receipt up, so without a key anyone could use receipts up before the real receiver sees them. List each receiver under `receivers` in the config, with the env var that holds its key, and give the receiver the same key. With no receivers listed, the endpoint refuses every call. To check without contacting the server, use `&verify.Offline{Audience: "records-api", Refresh: ...}`, with your own receiver ID and a `Refresh` that calls `verify.FetchKeys`. It fetches the keys on the first receipt, and again when a receipt names a key it doesn't have, as happens after a [key rotation](docs/receivers.md#rotating-the-signing-keys). Offline checking can't enforce single use, so keep your own record of used receipt IDs.
 
 ### Protecting a receiver in Python
 
@@ -528,7 +528,7 @@ from consequence_verify import Client, ReceiptMiddleware, receipt_from
 
 app.add_middleware(
     ReceiptMiddleware,
-    verifier=Client("http://consequence-os:8080", os.environ["CONSEQUENCE_KEY_RECEIVER_PAYMENTS"]),
+    verifier=Client("http://consequence-os:8080", os.environ["CONSEQUENCE_KEY_RECEIVER_RECORDS"]),
     paths=["/mcp"],
 )
 ```
@@ -539,8 +539,8 @@ Inside a route, `receipt_from(request)` returns the verified receipt. Like the G
 
 ```bash
 curl -s localhost:8080/v1/receipts/verify -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer $CONSEQUENCE_KEY_RECEIVER_PAYMENTS" \
-  -d '{"receipt": <the receipt object>, "tool": "payments.refund", "arguments": {"amount": 5000, "charge_id": "ch_123"}}'
+  -H "Authorization: Bearer $CONSEQUENCE_KEY_RECEIVER_RECORDS" \
+  -d '{"receipt": <the receipt object>, "tool": "records.delete", "arguments": {"count": 5000, "collection": "logs_123"}}'
 # {"valid": true, "receipt": {...}}   or   {"valid": false, "reason": "params_mismatch", ...}
 ```
 
@@ -663,7 +663,7 @@ It starts the real server and relays messages both ways. Tool calls, resource re
 You need Go 1.27 or newer.
 
 ```bash
-make mock     # terminal 1: mock payments server, requires receipts
+make mock     # terminal 1: mock tool server, requires receipts
 make run      # terminal 2: ConsequenceOS, in-memory store, dev secrets
 make demo     # terminal 3: allowed, denied, held and rejected calls
 ```

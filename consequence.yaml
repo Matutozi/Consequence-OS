@@ -46,17 +46,17 @@ agents:
 # Receivers may check receipts with POST /v1/receipts/verify, which also
 # marks each receipt used, so each one needs its own key.
 receivers:
-  - id: payments-api
-    api_key_env: CONSEQUENCE_KEY_RECEIVER_PAYMENTS
+  - id: records-api
+    api_key_env: CONSEQUENCE_KEY_RECEIVER_RECORDS
 # The receiver behind upstream. Receipts name it (receipt v1), so no other
 # receiver will accept them.
-upstream_receiver: payments-api
+upstream_receiver: records-api
 
 # Consequence level per tool: read, reversible or irreversible.
 # Tools not listed here are treated as irreversible.
 tools:
   notes.read: read
-  payments.refund: irreversible
+  records.delete: irreversible
   purchase_order.confirm: irreversible
 
 # Evaluated top to bottom; the first match wins. With no match, read tools
@@ -67,7 +67,7 @@ tools:
 #
 # A rule can also have:
 #   limit:   { max: 10, per: 24h }               matches from this agent's 11th call in 24h
-#   limit:   { sum: amount, max: 500, per: 24h } matches once the 24h total would pass 500
+#   limit:   { sum: count, max: 500, per: 24h }  matches once the 24h total would pass 500
 #   during:  { days: [...], hours: "09:00-17:00", timezone: ... }  applies only in that window
 #   outside: { ... }                                                applies only outside it
 # Everything a rule sets must hold for it to match.
@@ -81,26 +81,26 @@ rules:
   - name: po-needs-manager
     tool: purchase_order.confirm
     action: ask
-  # Small refunds go through on their own, but only up to $500 a day per
-  # agent; past that, even a small one needs a human.
-  - name: small-refunds-daily-cap
-    tool: payments.refund
-    when: { arg: amount, op: lte, value: 50 }
-    limit: { sum: amount, max: 500, per: 24h }
+  # Small deletes go through on their own, but only up to 500 records a day
+  # per agent; past that, even a small one needs a human.
+  - name: daily-delete-cap
+    tool: records.delete
+    when: { arg: count, op: lte, value: 50 }
+    limit: { sum: count, max: 500, per: 24h }
     action: ask
-  - name: small-refunds
-    tool: payments.refund
-    when: { arg: amount, op: lte, value: 50 }
+  - name: small-deletes
+    tool: records.delete
+    when: { arg: count, op: lte, value: 50 }
     action: allow
   # Rules can also apply only at certain times. For example, to ask a human
-  # about every refund outside office hours, put this above the refund rules:
+  # about every delete outside office hours, put this above the delete rules:
   #
-  # - name: after-hours-refunds
-  #   tool: payments.refund
+  # - name: after-hours-deletes
+  #   tool: records.delete
   #   outside: { days: [mon, tue, wed, thu, fri], hours: "09:00-17:00", timezone: Africa/Lagos }
   #   action: ask
-  - name: big-refunds
-    tool: payments.refund
+  - name: bulk-deletes
+    tool: records.delete
     action: ask
   - name: no-prod-deletes
     tool: db.delete*
@@ -109,8 +109,8 @@ rules:
   # prompts/get as prompt:<name>. Unlisted ones are allowed, and audited.
   # In patterns, * matches across "/", so "resource:file:///etc/*" covers
   # everything under /etc.
-  - name: refund-policy-is-internal
-    tool: "resource:note://refund-policy"
+  - name: retention-policy-is-internal
+    tool: "resource:note://retention-policy"
     action: deny
   # The server may ask the user for input mid-call (server:elicitation).
   # It has no business asking for a password or key: a sign-in belongs on

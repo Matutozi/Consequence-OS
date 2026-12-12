@@ -52,10 +52,10 @@ func mustHash(t *testing.T, args string) string {
 
 func TestApprovalFlow(t *testing.T) {
 	f := newFixture(t, nil)
-	refund := call("payments.refund", `{"charge_id":"ch_1","amount":5000}`)
+	del := call("records.delete", `{"collection":"logs_1","amount":5000}`)
 
 	// 1. First attempt is held and opens an approval.
-	first := f.do(http.MethodPost, refund, nil).Body.String()
+	first := f.do(http.MethodPost, del, nil).Body.String()
 	if !strings.Contains(first, "Approval pending") || !strings.Contains(first, "http://cos.test/approvals/apr_") {
 		t.Fatalf("first attempt: %s", first)
 	}
@@ -65,12 +65,12 @@ func TestApprovalFlow(t *testing.T) {
 	id := approvalID(t, first)
 
 	// 2. Retrying before anyone decides reuses the same approval.
-	if again := approvalID(t, f.do(http.MethodPost, refund, nil).Body.String()); again != id {
+	if again := approvalID(t, f.do(http.MethodPost, del, nil).Body.String()); again != id {
 		t.Fatalf("retry opened a new approval %s, want %s", again, id)
 	}
 
 	// 3. Different arguments are a different action and need their own approval.
-	other := approvalID(t, f.do(http.MethodPost, call("payments.refund", `{"charge_id":"ch_1","amount":5001}`), nil).Body.String())
+	other := approvalID(t, f.do(http.MethodPost, call("records.delete", `{"collection":"logs_1","amount":5001}`), nil).Body.String())
 	if other == id {
 		t.Fatal("different arguments reused the same approval")
 	}
@@ -81,7 +81,7 @@ func TestApprovalFlow(t *testing.T) {
 	// 4. After approval, the retry goes through exactly once.
 	approveDirectly(t, f, id, true)
 	*f.clock = f.clock.Add(5 * time.Minute)
-	if body := f.do(http.MethodPost, refund, nil).Body.String(); !strings.Contains(body, "from upstream") {
+	if body := f.do(http.MethodPost, del, nil).Body.String(); !strings.Contains(body, "from upstream") {
 		t.Fatalf("approved retry was not forwarded: %s", body)
 	}
 	if f.up.count() != 1 {
@@ -89,7 +89,7 @@ func TestApprovalFlow(t *testing.T) {
 	}
 
 	// 5. A second retry needs a fresh approval: one yes is one call.
-	next := f.do(http.MethodPost, refund, nil).Body.String()
+	next := f.do(http.MethodPost, del, nil).Body.String()
 	if !strings.Contains(next, "Approval pending") || approvalID(t, next) == id {
 		t.Fatalf("second retry should open a new approval: %s", next)
 	}
@@ -111,12 +111,12 @@ func TestApprovalFlow(t *testing.T) {
 
 func TestApprovalExpires(t *testing.T) {
 	f := newFixture(t, nil)
-	refund := call("payments.refund", `{"amount":5000}`)
-	id := approvalID(t, f.do(http.MethodPost, refund, nil).Body.String())
+	del := call("records.delete", `{"amount":5000}`)
+	id := approvalID(t, f.do(http.MethodPost, del, nil).Body.String())
 	approveDirectly(t, f, id, true)
 
 	*f.clock = f.clock.Add(10 * time.Minute) // exactly the validity window: too late
-	body := f.do(http.MethodPost, refund, nil).Body.String()
+	body := f.do(http.MethodPost, del, nil).Body.String()
 	if !strings.Contains(body, "Approval pending") || approvalID(t, body) == id {
 		t.Fatalf("expired approval should lead to a new request: %s", body)
 	}
@@ -127,18 +127,18 @@ func TestApprovalExpires(t *testing.T) {
 
 func TestRejectedApproval(t *testing.T) {
 	f := newFixture(t, nil)
-	refund := call("payments.refund", `{"amount":5000}`)
-	id := approvalID(t, f.do(http.MethodPost, refund, nil).Body.String())
+	del := call("records.delete", `{"amount":5000}`)
+	id := approvalID(t, f.do(http.MethodPost, del, nil).Body.String())
 	approveDirectly(t, f, id, false)
 
-	body := f.do(http.MethodPost, refund, nil).Body.String()
+	body := f.do(http.MethodPost, del, nil).Body.String()
 	if !strings.Contains(body, "Rejected") || !strings.Contains(body, id) {
 		t.Fatalf("retry after rejection: %s", body)
 	}
 
 	// Once the window passes, asking again is allowed.
 	*f.clock = f.clock.Add(11 * time.Minute)
-	if body := f.do(http.MethodPost, refund, nil).Body.String(); !strings.Contains(body, "Approval pending") {
+	if body := f.do(http.MethodPost, del, nil).Body.String(); !strings.Contains(body, "Approval pending") {
 		t.Fatalf("after the window a new approval should open: %s", body)
 	}
 	if f.up.count() != 0 {
@@ -148,13 +148,13 @@ func TestRejectedApproval(t *testing.T) {
 
 func TestApprovalIsPerAgent(t *testing.T) {
 	f := newFixture(t, nil)
-	refund := call("payments.refund", `{"amount":5000}`)
-	id := approvalID(t, f.do(http.MethodPost, refund, nil).Body.String())
+	del := call("records.delete", `{"amount":5000}`)
+	id := approvalID(t, f.do(http.MethodPost, del, nil).Body.String())
 	approveDirectly(t, f, id, true)
 
 	// The same call from a different agent doesn't match the approval.
 	res, err := f.approvals.Check(context.Background(), approval.Request{
-		AgentID: "other-bot", OwnerID: "acme", Tool: "payments.refund", ParamsHash: mustHash(t, `{"amount":5000}`),
+		AgentID: "other-bot", OwnerID: "acme", Tool: "records.delete", ParamsHash: mustHash(t, `{"amount":5000}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -166,8 +166,8 @@ func TestApprovalIsPerAgent(t *testing.T) {
 
 func TestConcurrentRetriesUseApprovalOnce(t *testing.T) {
 	f := newFixture(t, nil)
-	refund := call("payments.refund", `{"amount":5000}`)
-	id := approvalID(t, f.do(http.MethodPost, refund, nil).Body.String())
+	del := call("records.delete", `{"amount":5000}`)
+	id := approvalID(t, f.do(http.MethodPost, del, nil).Body.String())
 	approveDirectly(t, f, id, true)
 
 	var wg sync.WaitGroup
@@ -175,7 +175,7 @@ func TestConcurrentRetriesUseApprovalOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			f.do(http.MethodPost, refund, nil)
+			f.do(http.MethodPost, del, nil)
 		}()
 	}
 	wg.Wait()
@@ -186,18 +186,18 @@ func TestConcurrentRetriesUseApprovalOnce(t *testing.T) {
 
 func TestTooManyPendingApprovalsAreRefused(t *testing.T) {
 	f := newFixture(t, nil)
-	refund := func(n int) string {
-		return call("payments.refund", `{"charge_id":"ch_`+strconv.Itoa(n)+`","amount":5000}`)
+	deleteN := func(n int) string {
+		return call("records.delete", `{"collection":"logs_`+strconv.Itoa(n)+`","amount":5000}`)
 	}
 	for n := range f.approvals.MaxPending() {
-		if body := f.do(http.MethodPost, refund(n), nil).Body.String(); !strings.Contains(body, "Approval pending") {
+		if body := f.do(http.MethodPost, deleteN(n), nil).Body.String(); !strings.Contains(body, "Approval pending") {
 			t.Fatalf("call %d: %s", n+1, body)
 		}
 	}
 	links := strings.Count(f.approvalLog.String(), "?token=")
 
 	// One argument changed again: refused, not held, and nobody is notified.
-	body := f.do(http.MethodPost, refund(999), nil).Body.String()
+	body := f.do(http.MethodPost, deleteN(999), nil).Body.String()
 	if !strings.Contains(body, `"isError":true`) || !strings.Contains(body, "already has 20 requests waiting") || strings.Contains(body, "apr_") {
 		t.Errorf("over the cap: %s", body)
 	}
@@ -213,7 +213,7 @@ func TestTooManyPendingApprovalsAreRefused(t *testing.T) {
 	}
 
 	// Retrying one that is already waiting still gets the pending answer.
-	if body := f.do(http.MethodPost, refund(0), nil).Body.String(); !strings.Contains(body, "Approval pending") {
+	if body := f.do(http.MethodPost, deleteN(0), nil).Body.String(); !strings.Contains(body, "Approval pending") {
 		t.Errorf("retry of a waiting call: %s", body)
 	}
 }

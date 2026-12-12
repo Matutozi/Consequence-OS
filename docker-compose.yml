@@ -1,5 +1,5 @@
 # Everything for the quickstart: ConsequenceOS with Postgres, the mock
-# payments server as the receiver, and Mailpit to catch approval emails.
+# tool server as the receiver, and Mailpit to catch approval emails.
 # Run `make env` once to create .env, then `docker compose up -d --build`.
 name: consequenceos
 
@@ -49,7 +49,7 @@ services:
     image: consequenceos:dev
     entrypoint: ["/usr/local/bin/mockmcp"]
     command: ["-addr", "0.0.0.0:9090", "-require-receipts", "-verify-url", "http://consequenced:8080"]
-    env_file: .env # for its receiver key, CONSEQUENCE_KEY_RECEIVER_PAYMENTS
+    env_file: .env # for its receiver key, CONSEQUENCE_KEY_RECEIVER_RECORDS
     ports:
       - "127.0.0.1:9090:9090"
     depends_on:

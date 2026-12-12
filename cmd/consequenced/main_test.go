@@ -21,22 +21,22 @@ import (
 
 const testConfig = `
 upstream: http://127.0.0.1:9090/mcp
-upstream_receiver: payments-api
+upstream_receiver: records-api
 admin_token_env: TEST_CONSEQUENCED_ADMIN
 receipts: { ed25519_key_env: TEST_CONSEQUENCED_ED, mldsa87_key_env: TEST_CONSEQUENCED_ML }
 owners: [{ id: acme, approvers: [ada@acme.example] }]
 agents:
   - { id: support-bot, owner_id: acme, api_key_env: TEST_CONSEQUENCED_KEY }
 tools:
-  payments.refund: irreversible
+  records.delete: irreversible
   notes.read: read
 rules:
-  - name: small-refunds
-    tool: payments.refund
+  - name: small-deletes
+    tool: records.delete
     when: { arg: amount, op: lte, value: 50 }
     action: allow
-  - name: big-refunds
-    tool: payments.refund
+  - name: bulk-deletes
+    tool: records.delete
     action: ask
   - name: small-po-trusted-supplier
     tool: purchase_order.confirm
@@ -49,7 +49,7 @@ rules:
 func TestCheckWarnsWithoutUpstreamReceiver(t *testing.T) {
 	writeTestConfig(t, "") // sets the env vars
 	path := filepath.Join(t.TempDir(), "consequence.yaml")
-	cfg := strings.Replace(testConfig, "upstream_receiver: payments-api\n", "", 1)
+	cfg := strings.Replace(testConfig, "upstream_receiver: records-api\n", "", 1)
 	if err := os.WriteFile(path, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestShippedConfigsHaveNoWarnings(t *testing.T) {
 	writeTestConfig(t, "") // sets the signing keys; the shipped configs name their own env vars
 	t.Setenv("CONSEQUENCE_ADMIN_TOKEN", "dev-admin")
 	t.Setenv("CONSEQUENCE_KEY_SUPPORT_BOT", "dev-key")
-	t.Setenv("CONSEQUENCE_KEY_RECEIVER_PAYMENTS", "dev-receiver")
+	t.Setenv("CONSEQUENCE_KEY_RECEIVER_RECORDS", "dev-receiver")
 	t.Setenv("CONSEQUENCE_SIGNING_KEY_ED25519", os.Getenv("TEST_CONSEQUENCED_ED"))
 	t.Setenv("CONSEQUENCE_SIGNING_KEY_MLDSA87", os.Getenv("TEST_CONSEQUENCED_ML"))
 	for _, path := range []string{"../../consequence.yaml", "../../examples/policies.yaml"} {
@@ -139,8 +139,8 @@ func TestRun(t *testing.T) {
 		{"summary lists approvers", []string{"-config", path, "-check"}, "acme, approvers: ada@acme.example", ""},
 		{"summary shows storage", []string{"-config", path, "-check"}, "in memory", ""},
 		{"genkeys", []string{"-genkeys"}, "CONSEQUENCE_SIGNING_KEY_MLDSA87=", ""},
-		{"small refund", []string{"-config", path, "-tool", "payments.refund", "-args", `{"amount":20}`}, "action=allow rule=small-refunds", ""},
-		{"big refund", []string{"-config", path, "-tool", "payments.refund", "-args", `{"amount":5000}`}, "action=ask rule=big-refunds", ""},
+		{"small delete", []string{"-config", path, "-tool", "records.delete", "-args", `{"amount":20}`}, "action=allow rule=small-deletes", ""},
+		{"big delete", []string{"-config", path, "-tool", "records.delete", "-args", `{"amount":5000}`}, "action=ask rule=bulk-deletes", ""},
 		{"read tool", []string{"-config", path, "-tool", "notes.read"}, "level=read action=allow rule=default score=0 reversibility=read source=config", ""},
 		{"tool shows why", []string{"-config", path, "-tool", "rockets.launch"}, "score=80 reversibility=none source=config\n  because: rockets.launch isn't in the tools map, so it counts as irreversible.", ""},
 		{"summary shows the default", []string{"-config", path, "-check"}, "when no rule matches: calls scoring under 20 are allowed, the rest ask", ""},
@@ -531,16 +531,16 @@ func buildMock(t *testing.T) string {
 const stdioPolicy = `
 state_dir: STATE
 local_agent: { id: desktop-agent, owner_id: ada }
-tools: { notes.read: read, payments.refund: irreversible }
+tools: { notes.read: read, records.delete: irreversible }
 rules:
-  - { name: small-refunds, tool: payments.refund, when: { arg: amount, op: lte, value: 50 }, action: allow }
-  - { name: big-refunds, tool: payments.refund, action: ask }
+  - { name: small-deletes, tool: records.delete, when: { arg: count, op: lte, value: 50 }, action: allow }
+  - { name: bulk-deletes, tool: records.delete, action: ask }
 `
 
 const modernMeta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
 
-func refundLine(id, amount int) string {
-	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"payments.refund","arguments":{"charge_id":"ch_1","amount":%d},%s}}`, id, amount, modernMeta)
+func deleteLine(id, count int) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"records.delete","arguments":{"collection":"logs_1","count":%d},%s}}`, id, count, modernMeta)
 }
 
 // fakeTerminal answers -approve's question.
@@ -572,8 +572,8 @@ func TestStdioAndApprove(t *testing.T) {
 		stdin, stderr, openTerminal = os.Stdin, os.Stderr, func() (io.ReadWriteCloser, error) { return os.OpenFile("/dev/tty", os.O_RDWR, 0) }
 	})
 
-	out := stdioRun(refundLine(1, 20), refundLine(2, 5000))
-	if !strings.Contains(out, "Refunded 20.00 USD") || !strings.Contains(out, "Approval pending") {
+	out := stdioRun(deleteLine(1, 20), deleteLine(2, 5000))
+	if !strings.Contains(out, "Deleted 20 records") || !strings.Contains(out, "Approval pending") {
 		t.Fatalf("-stdio output:\n%s", out)
 	}
 	m := regexp.MustCompile(`consequenced -approve (apr_[0-9a-f]+) -config `).FindStringSubmatch(out)
@@ -595,7 +595,7 @@ func TestStdioAndApprove(t *testing.T) {
 	if err := run(context.Background(), []string{"-config", path, "-approve", id}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "an agent running commands has no terminal") {
 		t.Errorf("without a terminal: err = %v", err)
 	}
-	if got, err := approve("no\n"); err != nil || !strings.Contains(got, "Nothing decided") || !strings.Contains(got, "payments.refund with amount, charge_id") {
+	if got, err := approve("no\n"); err != nil || !strings.Contains(got, "Nothing decided") || !strings.Contains(got, "records.delete with collection, count") {
 		t.Errorf("answering no: %q %v", got, err)
 	}
 	if got, err := approve("yes\n"); err != nil || !strings.Contains(got, "Approved "+id) || !strings.Contains(got, "Type yes to approve "+id) {
@@ -606,8 +606,8 @@ func TestStdioAndApprove(t *testing.T) {
 	}
 
 	// The retry goes through once; a second retry is held again.
-	out = stdioRun(refundLine(3, 5000), refundLine(4, 5000))
-	if strings.Count(out, "Refunded 5000.00 USD") != 1 || !strings.Contains(out, "Approval pending") {
+	out = stdioRun(deleteLine(3, 5000), deleteLine(4, 5000))
+	if strings.Count(out, "Deleted 5000 records") != 1 || !strings.Contains(out, "Approval pending") {
 		t.Errorf("retries:\n%s", out)
 	}
 
@@ -670,7 +670,7 @@ func TestToolsAndAcceptTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"stdio: sh " + script, "notes.read", "pinned", "payments.refund",
+	for _, want := range []string{"stdio: sh " + script, "notes.read", "pinned", "records.delete",
 		`rule "secret-notes": notes.read has no argument options.note_id in its schema, so the rule never matches it; did you mean note_id?`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("-tools: no %q in:\n%s", want, out)
@@ -681,7 +681,7 @@ func TestToolsAndAcceptTool(t *testing.T) {
 	// A change is known once the server lists it, so the call comes after
 	// the listing is answered, as a client's does.
 	out = stdioRun(list)
-	if strings.Contains(out, `"name":"notes.read"`) || strings.Contains(out, "id_rsa") || !strings.Contains(out, `"name":"payments.refund"`) {
+	if strings.Contains(out, `"name":"notes.read"`) || strings.Contains(out, "id_rsa") || !strings.Contains(out, `"name":"records.delete"`) {
 		t.Errorf("the changed tool was listed:\n%s", out)
 	}
 	if out = stdioRun(readNote); !strings.Contains(out, "Approval pending") || !strings.Contains(out, "consequenced -accept-tool notes.read") {

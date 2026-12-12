@@ -26,12 +26,12 @@ func TestJanitorSweep(t *testing.T) {
 	})
 	j := &janitor{approvals: svc, store: st, keepUsage: 30 * time.Minute, log: log, now: now}
 
-	res, err := svc.Check(ctx, approval.Request{AgentID: "bot", OwnerID: "acme", Tool: "payments.refund", ParamsHash: "sha256:x"})
+	res, err := svc.Check(ctx, approval.Request{AgentID: "bot", OwnerID: "acme", Tool: "records.delete", ParamsHash: "sha256:x"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = st.MarkReceiptUsed(ctx, "rcpt_old", clock, clock.Add(5*time.Minute))
-	_ = st.RecordUsage(ctx, policy.UsageRecord{AgentID: "bot", Tool: "payments.refund", At: clock})
+	_ = st.RecordUsage(ctx, policy.UsageRecord{AgentID: "bot", Tool: "records.delete", At: clock})
 
 	j.sweep(ctx) // nothing is due yet
 	if entries, _ := st.ListAudit(ctx, audit.Filter{}); len(entries) != 0 {
@@ -49,7 +49,7 @@ func TestJanitorSweep(t *testing.T) {
 		t.Errorf("status = %s, want expired", a.Status)
 	}
 	// The usage record is older than the longest limit window, so it's gone.
-	if n, _, _ := st.CountUsage(ctx, "bot", "payments.refund", clock.Add(-24*time.Hour), ""); n != 0 {
+	if n, _, _ := st.CountUsage(ctx, "bot", "records.delete", clock.Add(-24*time.Hour), ""); n != 0 {
 		t.Errorf("%d usage records left, want 0", n)
 	}
 	// The expired receipt was forgotten, so its ID can be recorded again.

@@ -20,8 +20,8 @@ Whoever runs ConsequenceOS lists your service under `receivers`, with an env var
 
 ```yaml
 receivers:
-  - id: payments-api
-    api_key_env: CONSEQUENCE_KEY_RECEIVER_PAYMENTS
+  - id: records-api
+    api_key_env: CONSEQUENCE_KEY_RECEIVER_RECORDS
 ```
 
 Give your service the same key. Each check uses a receipt up, which is why only listed receivers may make checks.
@@ -33,7 +33,7 @@ Give your service the same key. Each check uses a receipt up, which is why only 
 ```go
 import "github.com/matutozi/consequence-os/pkg/verify"
 
-guard := verify.Middleware(verify.NewClient("https://consequence-os.example", os.Getenv("CONSEQUENCE_KEY_RECEIVER_PAYMENTS")), nil)
+guard := verify.Middleware(verify.NewClient("https://consequence-os.example", os.Getenv("CONSEQUENCE_KEY_RECEIVER_RECORDS")), nil)
 mux.Handle("/mcp", guard(yourMCPServer))
 // in a handler: rcpt, _ := verify.FromContext(r.Context())
 ```
@@ -45,7 +45,7 @@ from consequence_verify import Client, ReceiptMiddleware, receipt_from
 
 app.add_middleware(
     ReceiptMiddleware,
-    verifier=Client("https://consequence-os.example", os.environ["CONSEQUENCE_KEY_RECEIVER_PAYMENTS"]),
+    verifier=Client("https://consequence-os.example", os.environ["CONSEQUENCE_KEY_RECEIVER_RECORDS"]),
     paths=["/mcp"],
 )
 # in a route: receipt_from(request)
@@ -57,7 +57,7 @@ Install it with `pip install "git+https://github.com/Matutozi/Consequence-OS.git
 
 ```bash
 curl -s https://consequence-os.example/v1/receipts/verify \
-  -H "Authorization: Bearer $CONSEQUENCE_KEY_RECEIVER_PAYMENTS" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $CONSEQUENCE_KEY_RECEIVER_RECORDS" -H 'Content-Type: application/json' \
   -d '{"receipt": <the X-Consequence-Receipt value>, "tool": "<params.name>", "arguments": <params.arguments>}'
 # {"valid": true, "receipt": {...}}   or   {"valid": false, "reason": "params_mismatch", ...}
 ```
@@ -70,7 +70,7 @@ The check compares the arguments ConsequenceOS approved with the ones in the req
 
 ## 4. Check claims against your own records
 
-A receipt proves that ConsequenceOS approved these exact arguments. It can't prove the arguments are true. If the policy relies on an argument that describes something your service owns, look it up before acting. For example, if a rule allows purchase orders under $500 and the agent sends `{"order": "P00231", "amount": 300}`, check that P00231 really is $300. Otherwise an agent could understate the amount to get past the policy.
+A receipt proves that ConsequenceOS approved these exact arguments. It can't prove the arguments are true. If the policy relies on an argument that describes something your service owns, look it up before acting. For example, if a rule allows deleting up to 50 records and the agent sends `{"collection": "logs_123", "count": 30}`, check that the delete really touches 30 records. Otherwise an agent could understate the count to get past the policy.
 
 ## Offline checks
 
@@ -78,7 +78,7 @@ The Go package can also check a receipt without contacting ConsequenceOS. It nee
 
 ```go
 v := &verify.Offline{
-	Audience: "payments-api",
+	Audience: "records-api",
 	// Fetch the keys on the first receipt, and again when a receipt names a
 	// key you don't have, as happens after a rotation: at most once a minute.
 	Refresh: func(ctx context.Context) (*verify.KeySet, error) {

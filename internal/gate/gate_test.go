@@ -57,8 +57,8 @@ type options struct {
 
 func defaultRules() []policy.Rule {
 	return []policy.Rule{
-		{Name: "small-refunds", Tool: "payments.refund", When: policy.Conditions{{Arg: "amount", Op: policy.OpLte, Value: 50}}, Action: policy.ActionAllow},
-		{Name: "big-refunds", Tool: "payments.refund", Action: policy.ActionAsk},
+		{Name: "small-deletes", Tool: "records.delete", When: policy.Conditions{{Arg: "amount", Op: policy.OpLte, Value: 50}}, Action: policy.ActionAllow},
+		{Name: "bulk-deletes", Tool: "records.delete", Action: policy.ActionAsk},
 		{Name: "no-deletes", Tool: "db.delete*", Action: policy.ActionDeny},
 	}
 }
@@ -71,7 +71,7 @@ func newFixture(t *testing.T, o options) fixture {
 	if o.store == nil {
 		o.store = store.NewMemory()
 	}
-	engine, err := policy.NewEngine(o.rules, policy.Levels{"notes.read": policy.LevelRead, "payments.refund": policy.LevelIrreversible})
+	engine, err := policy.NewEngine(o.rules, policy.Levels{"notes.read": policy.LevelRead, "records.delete": policy.LevelIrreversible})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,9 +149,9 @@ func TestDecide(t *testing.T) {
 		wantRule    string
 		wantOutcome audit.Outcome // "" means nothing is recorded until Admit
 	}{
-		{"allowed", request("payments.refund", `{"amount":20}`), Allowed, "small-refunds", ""},
+		{"allowed", request("records.delete", `{"amount":20}`), Allowed, "small-deletes", ""},
 		{"denied", request("db.delete_rows", `{}`), Denied, "no-deletes", audit.OutcomeBlocked},
-		{"held", request("payments.refund", `{"amount":5000}`), Held, "big-refunds", audit.OutcomeHeld},
+		{"held", request("records.delete", `{"amount":5000}`), Held, "bulk-deletes", audit.OutcomeHeld},
 		{"read", request("notes.read", `{}`), Allowed, policy.DefaultRule, ""},
 	}
 	for _, tt := range tests {
@@ -180,12 +180,12 @@ func TestDecide(t *testing.T) {
 
 func TestAdmitRecordsAndCounts(t *testing.T) {
 	f := newFixture(t, options{rules: []policy.Rule{
-		{Name: "one-per-hour", Tool: "payments.refund", Limit: &policy.Limit{Max: 1, Per: time.Hour}, Action: policy.ActionDeny},
-		{Name: "refunds", Tool: "payments.refund", Action: policy.ActionAllow},
+		{Name: "one-per-hour", Tool: "records.delete", Limit: &policy.Limit{Max: 1, Per: time.Hour}, Action: policy.ActionDeny},
+		{Name: "deletes", Tool: "records.delete", Action: policy.ActionAllow},
 	}})
 	ctx := context.Background()
 
-	res := f.decide(t, request("payments.refund", `{"amount":20}`))
+	res := f.decide(t, request("records.delete", `{"amount":20}`))
 	if err := res.Admit(ctx, "rcpt_1"); err != nil {
 		t.Fatal(err)
 	}
@@ -193,20 +193,20 @@ func TestAdmitRecordsAndCounts(t *testing.T) {
 	if len(entries) != 1 || entries[0].Outcome != audit.OutcomeForwarded || entries[0].ReceiptID != "rcpt_1" || entries[0].Score != 80 {
 		t.Fatalf("audit = %+v", entries)
 	}
-	if got := f.decide(t, request("payments.refund", `{"amount":20}`)); got.Verdict != Denied || got.Decision.Rule != "one-per-hour" {
+	if got := f.decide(t, request("records.delete", `{"amount":20}`)); got.Verdict != Denied || got.Decision.Rule != "one-per-hour" {
 		t.Errorf("second call: verdict %d rule %q, want denied by the limit", got.Verdict, got.Decision.Rule)
 	}
 }
 
 func TestReleaseWithoutAdmitCountsNothing(t *testing.T) {
 	f := newFixture(t, options{rules: []policy.Rule{
-		{Name: "one-per-hour", Tool: "payments.refund", Limit: &policy.Limit{Max: 1, Per: time.Hour}, Action: policy.ActionDeny},
-		{Name: "refunds", Tool: "payments.refund", Action: policy.ActionAllow},
+		{Name: "one-per-hour", Tool: "records.delete", Limit: &policy.Limit{Max: 1, Per: time.Hour}, Action: policy.ActionDeny},
+		{Name: "deletes", Tool: "records.delete", Action: policy.ActionAllow},
 	}})
 	// An adapter that fails after Decide, say while signing a receipt, only releases.
-	f.decide(t, request("payments.refund", `{"amount":20}`)).Release()
+	f.decide(t, request("records.delete", `{"amount":20}`)).Release()
 
-	if got := f.decide(t, request("payments.refund", `{"amount":20}`)); got.Verdict != Allowed {
+	if got := f.decide(t, request("records.delete", `{"amount":20}`)); got.Verdict != Allowed {
 		t.Errorf("verdict %d, want allowed: a call that never went ahead must not count", got.Verdict)
 	}
 	if entries := f.audit(t); len(entries) != 0 {
@@ -216,15 +216,15 @@ func TestReleaseWithoutAdmitCountsNothing(t *testing.T) {
 
 func TestLimitLockIsHeldUntilAdmit(t *testing.T) {
 	f := newFixture(t, options{rules: []policy.Rule{
-		{Name: "one-per-hour", Tool: "payments.refund", Limit: &policy.Limit{Max: 1, Per: time.Hour}, Action: policy.ActionDeny},
-		{Name: "refunds", Tool: "payments.refund", Action: policy.ActionAllow},
+		{Name: "one-per-hour", Tool: "records.delete", Limit: &policy.Limit{Max: 1, Per: time.Hour}, Action: policy.ActionDeny},
+		{Name: "deletes", Tool: "records.delete", Action: policy.ActionAllow},
 	}})
 	ctx := context.Background()
-	first := f.decide(t, request("payments.refund", `{"amount":20}`))
+	first := f.decide(t, request("records.delete", `{"amount":20}`))
 
 	second := make(chan *Result, 1)
 	go func() {
-		res, err := f.gate.Decide(ctx, request("payments.refund", `{"amount":20}`))
+		res, err := f.gate.Decide(ctx, request("records.delete", `{"amount":20}`))
 		if err != nil {
 			t.Error(err)
 			close(second)
@@ -250,7 +250,7 @@ func TestApprovals(t *testing.T) {
 	ctx := context.Background()
 	for _, yes := range []bool{true, false} {
 		f := newFixture(t, options{})
-		req := request("payments.refund", `{"amount":5000}`)
+		req := request("records.delete", `{"amount":5000}`)
 		held := f.decide(t, req)
 		if held.Verdict != Held || held.Approval.ID == "" || held.Entry.ApprovalID != held.Approval.ID {
 			t.Fatalf("first attempt = %+v, want held with an approval", held)
@@ -282,8 +282,8 @@ func TestApprovals(t *testing.T) {
 
 func TestTooManyPending(t *testing.T) {
 	f := newFixture(t, options{maxPending: 1})
-	f.decide(t, request("payments.refund", `{"amount":5000}`))
-	res := f.decide(t, request("payments.refund", `{"amount":5001}`))
+	f.decide(t, request("records.delete", `{"amount":5000}`))
+	res := f.decide(t, request("records.delete", `{"amount":5001}`))
 	if res.Verdict != TooManyPending || res.Approval.ID != "" {
 		t.Fatalf("verdict %d approval %q, want too many pending and no new approval", res.Verdict, res.Approval.ID)
 	}
@@ -337,7 +337,7 @@ func TestErrors(t *testing.T) {
 
 	t.Run("audit log fails on Admit", func(t *testing.T) {
 		f := newFixture(t, options{store: &failingAudit{}})
-		err := f.decide(t, request("payments.refund", `{"amount":20}`)).Admit(ctx, "")
+		err := f.decide(t, request("records.delete", `{"amount":20}`)).Admit(ctx, "")
 		var gerr *Error
 		if !errors.As(err, &gerr) || gerr.What != "audit log unavailable" {
 			t.Errorf("err = %v", err)
@@ -362,7 +362,7 @@ func TestRecordFillsInTheTime(t *testing.T) {
 }
 
 func TestSummarize(t *testing.T) {
-	if got := Summarize("payments.refund", map[string]any{"note": 1, "amount": 2}); got != "payments.refund with amount, note" {
+	if got := Summarize("records.delete", map[string]any{"note": 1, "amount": 2}); got != "records.delete with amount, note" {
 		t.Errorf("got %q", got)
 	}
 	if got := Summarize("notes.read", nil); got != "notes.read with no arguments" {
@@ -373,10 +373,10 @@ func TestSummarize(t *testing.T) {
 func TestAskUserWithoutApprovals(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, options{local: true, rules: []policy.Rule{
-		{Name: "refund-total", Tool: "payments.refund", Limit: &policy.Limit{Sum: "amount", Max: 100, Per: time.Hour}, Action: policy.ActionDeny},
-		{Name: "refunds-ask", Tool: "payments.refund", Action: policy.ActionAsk},
+		{Name: "delete-total", Tool: "records.delete", Limit: &policy.Limit{Sum: "amount", Max: 100, Per: time.Hour}, Action: policy.ActionDeny},
+		{Name: "deletes-ask", Tool: "records.delete", Action: policy.ActionAsk},
 	}})
-	res := f.decide(t, request("payments.refund", `{"amount":80}`))
+	res := f.decide(t, request("records.delete", `{"amount":80}`))
 	if res.Verdict != AskUser || res.Approval.ID != "" {
 		t.Fatalf("verdict %d approval %q, want AskUser and no approval", res.Verdict, res.Approval.ID)
 	}
@@ -392,7 +392,7 @@ func TestAskUserWithoutApprovals(t *testing.T) {
 		t.Fatalf("audit = %+v", entries)
 	}
 	// Whatever the person answered, the 80 counts: the next 80 goes over the limit.
-	if got := f.decide(t, request("payments.refund", `{"amount":80}`)); got.Verdict != Denied || got.Decision.Rule != "refund-total" {
+	if got := f.decide(t, request("records.delete", `{"amount":80}`)); got.Verdict != Denied || got.Decision.Rule != "delete-total" {
 		t.Errorf("second call: verdict %d rule %q, want denied by the limit", got.Verdict, got.Decision.Rule)
 	}
 }

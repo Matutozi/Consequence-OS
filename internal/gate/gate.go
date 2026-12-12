@@ -417,7 +417,7 @@ func (g *Gate) Record(ctx context.Context, e audit.Entry) error {
 }
 
 // Summarize describes a call without revealing argument values,
-// e.g. "payments.refund with amount, charge_id".
+// e.g. "records.delete with count, collection".
 func Summarize(name string, args map[string]any) string {
 	if len(args) == 0 {
 		return name + " with no arguments"

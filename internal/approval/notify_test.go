@@ -87,8 +87,8 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 func testNotice() Notice {
 	return Notice{
 		Approval: Approval{
-			ID: "apr_0123456789abcdef", AgentID: "support-bot", OwnerID: "acme", Tool: "payments.refund",
-			Arguments: []byte(`{"amount":5000,"charge_id":"ch_123"}`), Level: policy.LevelIrreversible, Rule: "big-refunds",
+			ID: "apr_0123456789abcdef", AgentID: "support-bot", OwnerID: "acme", Tool: "records.delete",
+			Arguments: []byte(`{"amount":5000,"collection":"logs_123"}`), Level: policy.LevelIrreversible, Rule: "bulk-deletes",
 			ExpiresAt: time.Date(2026, 11, 2, 11, 0, 0, 0, time.UTC),
 		},
 		Approver: "ada@acme.example",
@@ -129,8 +129,8 @@ func TestEmailNotifierSends(t *testing.T) {
 	body, _ := io.ReadAll(quotedprintable.NewReader(m.Body))
 	checks := []struct{ name, got, want string }{
 		{"to", m.Header.Get("To"), "ada@acme.example"},
-		{"subject", m.Header.Get("Subject"), "Approval needed: support-bot wants to run payments.refund"},
-		{"sentence", string(body), "support-bot (owned by acme) wants to run payments.refund, an irreversible action."},
+		{"subject", m.Header.Get("Subject"), "Approval needed: support-bot wants to run records.delete"},
+		{"sentence", string(body), "support-bot (owned by acme) wants to run records.delete, an irreversible action."},
 		{"amount", string(body), "amount: 5000"},
 		{"link", string(body), testNotice().Link},
 		{"window", string(body), "once within 10 minutes"},
@@ -201,7 +201,7 @@ func TestNewEmailNotifier(t *testing.T) {
 
 func TestMessageHeadersCannotBeInjected(t *testing.T) {
 	n := testNotice()
-	n.Approval.Tool = "payments.refund\r\nBcc: attacker@evil.example"
+	n.Approval.Tool = "records.delete\r\nBcc: attacker@evil.example"
 	msg, err := buildMessage("approvals@acme.example", n, time.Now())
 	if err != nil {
 		t.Fatal(err)

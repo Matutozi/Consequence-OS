@@ -3,7 +3,7 @@
 //	consequenced -config consequence.yaml            run the server
 //	             [-listen 0.0.0.0:8080]              ...on this address (or $CONSEQUENCE_LISTEN)
 //	consequenced -check                              validate config, print a summary, exit
-//	consequenced -tool payments.refund -args '{...}' show the assessment and policy decision for one call
+//	consequenced -tool records.delete -args '{...}' show the assessment and policy decision for one call
 //	             [-at 2026-11-02T22:00:00Z]          ...as if made at that time
 //	consequenced -verify-audit                       check the stored audit log's hash chain
 //	consequenced -archive-audit FILE -before DATE    move the entries before DATE to FILE
@@ -882,7 +882,7 @@ func printKeys(out io.Writer) error {
 	return nil
 }
 
-// explain prints the decision for one tool call, e.g. -tool payments.refund -args '{"amount":5000}'.
+// explain prints the decision for one tool call, e.g. -tool records.delete -args '{"count":5000}'.
 // There's no store here, so limit rules see an agent with no history.
 func explain(out io.Writer, engine *policy.Engine, tool, rawArgs, rawAt string) error {
 	var args map[string]any

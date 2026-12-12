@@ -26,33 +26,33 @@ cases:
     want: ask
     rule: po-needs-manager
 
-  - name: a small refund goes through
-    tool: payments.refund
-    args: { charge_id: ch_1, amount: 20 }
+  - name: 20 records can be deleted
+    tool: records.delete
+    args: { collection: logs_1, count: 20 }
     want: allow
-    rule: small-refunds
-  - name: small refunds stop at 500 a day
-    tool: payments.refund
-    args: { charge_id: ch_1, amount: 20 }
-    before: [{ args: { charge_id: ch_0, amount: 50 }, ago: 3h, times: 10 }]
+    rule: small-deletes
+  - name: small deletes stop at 500 records a day
+    tool: records.delete
+    args: { collection: logs_1, count: 20 }
+    before: [{ args: { collection: logs_0, count: 50 }, ago: 3h, times: 10 }]
     want: ask
-    rule: small-refunds-daily-cap
-  - name: yesterday's refunds don't count today
-    tool: payments.refund
-    args: { charge_id: ch_1, amount: 20 }
-    before: [{ args: { charge_id: ch_0, amount: 50 }, ago: 25h, times: 10 }]
+    rule: daily-delete-cap
+  - name: yesterday's deletes don't count today
+    tool: records.delete
+    args: { collection: logs_1, count: 20 }
+    before: [{ args: { collection: logs_0, count: 50 }, ago: 25h, times: 10 }]
     want: allow
-    rule: small-refunds
-  - name: a big refund needs a human
-    tool: payments.refund
-    args: { charge_id: ch_1, amount: 5000 }
+    rule: small-deletes
+  - name: deleting 5,000 records needs a human
+    tool: records.delete
+    args: { collection: logs_1, count: 5000 }
     want: ask
-    rule: big-refunds
-  - name: an amount sent as text doesn't pass as small
-    tool: payments.refund
-    args: { charge_id: ch_1, amount: "20" }
+    rule: bulk-deletes
+  - name: a count sent as text doesn't pass as small
+    tool: records.delete
+    args: { collection: logs_1, count: "20" }
     want: ask
-    rule: big-refunds
+    rule: bulk-deletes
 
   - name: deletes are blocked
     tool: db.delete_users
@@ -67,10 +67,10 @@ cases:
     tool: crm.export_contacts
     want: ask
 
-  - name: the refund policy note is internal
-    tool: resource:note://refund-policy
+  - name: the retention policy note is internal
+    tool: resource:note://retention-policy
     want: deny
-    rule: refund-policy-is-internal
+    rule: retention-policy-is-internal
   - name: other notes can be read
     tool: resource:note://welcome
     want: allow

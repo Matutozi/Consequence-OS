@@ -26,7 +26,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {api_key}"})
 async with http, Client(streamable_http_client("https://consequence-os.example/mcp", http_client=http)) as client:
-    result = await client.call_tool("payments.refund", {"charge_id": "ch_123", "amount": 20})
+    result = await client.call_tool("records.delete", {"collection": "logs_123", "count": 20})
 ```
 
 A runnable version is in [examples/python-agent](../examples/python-agent/agent.py). Any MCP client that speaks Streamable HTTP works: revision 2026-07-28, or older clients that use `initialize`.

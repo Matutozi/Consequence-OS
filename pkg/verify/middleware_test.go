@@ -39,18 +39,18 @@ func TestMiddleware(t *testing.T) {
 		{name: "GET passes", method: http.MethodGet, wantStatus: 200},
 		{name: "invalid JSON passes to the server", body: `{nope`, wantStatus: 200},
 		{
-			name: "call without receipt refused", body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"payments.refund","arguments":{"amount":5}}}`,
+			name: "call without receipt refused", body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"records.delete","arguments":{"count":5}}}`,
 			wantStatus: 403, wantReason: "missing",
 		},
 		{
 			name: "call with bad receipt refused", header: "forged",
-			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"payments.refund","arguments":{"amount":5}}}`,
+			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"records.delete","arguments":{"count":5}}}`,
 			wantStatus: 403, wantReason: "bad_signature",
 		},
 		{
 			name: "receipt in header accepted", header: "good",
-			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"payments.refund","arguments":{"amount":5}}}`,
-			wantStatus: 200, wantTool: "payments.refund", wantArgs: `{"amount":5}`,
+			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"records.delete","arguments":{"count":5}}}`,
+			wantStatus: 200, wantTool: "records.delete", wantArgs: `{"count":5}`,
 		},
 		{
 			name:       "receipt in _meta accepted",
@@ -59,17 +59,17 @@ func TestMiddleware(t *testing.T) {
 		},
 		{
 			name: "case-variant arguments refused even with a receipt", header: "good",
-			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"payments.refund","arguments":{"amount":5,"Amount":5000}}}`,
+			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"records.delete","arguments":{"count":5,"Count":5000}}}`,
 			wantStatus: 403, wantReason: "malformed",
 		},
 		{
 			name: "case-variant tool name refused", header: "good",
-			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes.read","Name":"payments.refund"}}`,
+			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes.read","Name":"records.delete"}}`,
 			wantStatus: 403, wantReason: "malformed",
 		},
 		{
 			name: "duplicate keys refused", header: "good",
-			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes.read","name":"payments.refund"}}`,
+			body:       `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes.read","name":"records.delete"}}`,
 			wantStatus: 403, wantReason: "malformed",
 		},
 	}

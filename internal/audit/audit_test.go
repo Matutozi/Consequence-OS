@@ -27,9 +27,9 @@ func TestParseFilter(t *testing.T) {
 		{"empty", "", Filter{}, ""},
 		{
 			"everything",
-			"agent=support-bot&tool=payments.refund&decision=ask&since=2026-11-02T10:00:00Z&until=2026-11-02T11:00:00Z&limit=5",
+			"agent=support-bot&tool=records.delete&decision=ask&since=2026-11-02T10:00:00Z&until=2026-11-02T11:00:00Z&limit=5",
 			Filter{
-				AgentID: "support-bot", Tool: "payments.refund", Decision: policy.ActionAsk,
+				AgentID: "support-bot", Tool: "records.delete", Decision: policy.ActionAsk,
 				Since: time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC), Until: time.Date(2026, 11, 2, 11, 0, 0, 0, time.UTC), Limit: 5,
 			},
 			"",

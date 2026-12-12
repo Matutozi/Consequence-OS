@@ -167,11 +167,11 @@ func TestDefaultComesFromTheScore(t *testing.T) {
 }
 
 func TestUnsetAssessmentIsNeverHarmless(t *testing.T) {
-	engine, err := NewEngine(nil, Levels{"payments.refund": LevelIrreversible})
+	engine, err := NewEngine(nil, Levels{"records.delete": LevelIrreversible})
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := engine.Decide(context.Background(), Call{Tool: "payments.refund"}, nil)
+	d, err := engine.Decide(context.Background(), Call{Tool: "records.delete"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

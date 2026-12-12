@@ -13,11 +13,11 @@ import (
 //
 //	go test -run '^$' -bench . -benchmem ./internal/proxy/
 
-const benchArgs = `{"charge_id":"ch_1","amount":20}`
+const benchArgs = `{"collection":"logs_1","amount":20}`
 
 func BenchmarkUpstreamDirect(b *testing.B) {
 	f := newFixture(b, nil)
-	body := call("payments.refund", benchArgs)
+	body := call("records.delete", benchArgs)
 	for b.Loop() { // b.Loop (Go 1.24+) times only the loop, not the setup above
 		resp, err := http.Post(f.upstreamURL, "application/json", strings.NewReader(body))
 		if err != nil {
@@ -29,7 +29,7 @@ func BenchmarkUpstreamDirect(b *testing.B) {
 
 func BenchmarkAllowedCall(b *testing.B) {
 	f := newFixture(b, nil)
-	body := call("payments.refund", benchArgs)
+	body := call("records.delete", benchArgs)
 	for b.Loop() {
 		if rec := f.do(http.MethodPost, body, nil); rec.Code != http.StatusOK {
 			b.Fatalf("status %d: %s", rec.Code, rec.Body)

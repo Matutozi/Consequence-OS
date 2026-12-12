@@ -45,27 +45,27 @@ read_resource() {
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 
-step "1. ALLOWED: \$20 refund (rule small-refunds) goes through to the mock"
-call payments.refund '{"charge_id":"ch_123","amount":20}'
+step "1. ALLOWED: deleting 20 records (rule small-deletes) goes through to the mock"
+call records.delete '{"collection":"logs_123","count":20}'
 
-step "2. DENIED: db.delete_users (rule no-prod-deletes) never reaches the mock"
+step "2. REFUSED: db.delete_users isn't a tool the server lists, so its arguments can't be checked; it never reaches the mock"
 call db.delete_users '{"table":"users"}'
 
-step "3. HELD: \$5,000 refund (rule big-refunds) waits for a human (see make demo-approval)"
-call payments.refund '{"charge_id":"ch_123","amount":5000}'
+step "3. HELD: deleting 5,000 records (rule bulk-deletes) waits for a human (see make demo-approval)"
+call records.delete '{"collection":"logs_123","count":5000}'
 
 step "4. ALLOWED: notes.read is a read tool, allowed by default"
-call notes.read '{"note_id":"refund-policy"}'
+call notes.read '{"note_id":"retention-policy"}'
 
 step "5. ALLOWED: reading the resource note://welcome; unlisted reads are allowed, and audited"
 read_resource note://welcome
 
-step "6. DENIED: reading note://refund-policy (rule refund-policy-is-internal)"
-read_resource note://refund-policy
+step "6. DENIED: reading note://retention-policy (rule retention-policy-is-internal)"
+read_resource note://retention-policy
 
-step "7. REJECTED: a smuggled second amount is refused before policy runs"
+step "7. REJECTED: a smuggled second count is refused before policy runs"
 curl -sS "$PROXY/mcp" -H "Authorization: Bearer $AGENT_KEY" -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"payments.refund","arguments":{"amount":10,"Amount":5000}}}' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"records.delete","arguments":{"count":10,"Count":5000}}}' \
   | pretty
 
 step "8. The audit log (newest first; no argument values, only hashes)"

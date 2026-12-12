@@ -41,7 +41,7 @@ tools:
   k8s.delete_namespace: irreversible
   crm.update_contact: reversible
   files.delete: irreversible
-  payments.refund: irreversible
+  records.delete: irreversible
 
 rules:
   # --- By consequence ------------------------------------------------------
@@ -142,14 +142,14 @@ rules:
     limit: { max: 500, per: 1h }
     action: ask
 
-  # --- Money -------------------------------------------------------------
-  - name: refund-daily-total
-    tool: payments.refund
-    limit: { sum: amount, max: 2000, per: 24h }
+  # --- Bulk changes ------------------------------------------------------
+  - name: delete-daily-total
+    tool: records.delete
+    limit: { sum: count, max: 2000, per: 24h }
     action: ask
-  - name: small-refunds
-    tool: payments.refund
-    when: { arg: amount, op: lte, value: 50 }
+  - name: small-deletes
+    tool: records.delete
+    when: { arg: count, op: lte, value: 50 }
     action: allow
 
   # --- Anything else ------------------------------------------------------

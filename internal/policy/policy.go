@@ -254,8 +254,8 @@ func (r *Rule) matches(ctx context.Context, c Call, usage UsageCounter) (bool, e
 
 // UsageScopes lists the scopes whose limits cover tool: the tool patterns of
 // its limit rules, sorted and without repeats. A forwarded call counts in
-// every one, so a call to payments.refund counts towards limits on both
-// payments.refund and payments.*. Empty when no limit covers tool.
+// every one, so a call to records.delete counts towards limits on both
+// records.delete and records.*. Empty when no limit covers tool.
 func (e *Engine) UsageScopes(tool string) []string {
 	var scopes []string
 	for _, r := range e.rules {

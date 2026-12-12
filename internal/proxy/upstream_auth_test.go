@@ -81,7 +81,7 @@ func TestUpstreamAuth(t *testing.T) {
 		name, method, body string
 		headers            map[string]string
 	}{
-		{"an allowed tool call", http.MethodPost, call("payments.refund", `{"charge_id":"ch_1","amount":20}`), nil},
+		{"an allowed tool call", http.MethodPost, call("records.delete", `{"collection":"logs_1","amount":20}`), nil},
 		{"a read", http.MethodPost, call("notes.read", `{}`), nil},
 		{"passthrough", http.MethodPost, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil},
 		{"an event stream", http.MethodGet, "", nil},
@@ -114,7 +114,7 @@ func TestUpstreamAuth(t *testing.T) {
 
 	// A held call isn't forwarded at all.
 	before := len(up.seen())
-	f.do(http.MethodPost, call("payments.refund", `{"charge_id":"ch_1","amount":5000}`), nil)
+	f.do(http.MethodPost, call("records.delete", `{"collection":"logs_1","amount":5000}`), nil)
 	if len(up.seen()) != before {
 		t.Error("a held call reached the upstream")
 	}

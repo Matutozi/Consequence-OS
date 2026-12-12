@@ -12,7 +12,7 @@ import (
 
 func TestStaticReproducesLevels(t *testing.T) {
 	s := NewStatic(map[string]Reversibility{
-		"notes.read": Read, "notes.update": Reversible, "payments.refund": None,
+		"notes.read": Read, "notes.update": Reversible, "records.delete": None,
 		"resource:file:///secrets/key": None,
 	})
 	tests := []struct {
@@ -23,7 +23,7 @@ func TestStaticReproducesLevels(t *testing.T) {
 	}{
 		{"notes.read", 0, Read, "notes.read is listed as a read in the tools map."},
 		{"notes.update", 40, Reversible, "notes.update is listed as reversible in the tools map."},
-		{"payments.refund", 80, None, "payments.refund is listed as irreversible in the tools map."},
+		{"records.delete", 80, None, "records.delete is listed as irreversible in the tools map."},
 		{"rockets.launch", 80, None, "rockets.launch isn't in the tools map, so it counts as irreversible."},
 		{"resource:file:///notes/a", 0, Read, "Resources and prompts that aren't in the tools map count as reads."},
 		{"prompt:summarize", 0, Read, "Resources and prompts that aren't in the tools map count as reads."},

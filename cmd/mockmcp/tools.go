@@ -25,11 +25,11 @@ func (t tool) listing() map[string]any {
 	}
 }
 
-var refundCounter atomic.Int64 // atomic because requests run on separate goroutines
+var deleteCounter atomic.Int64 // atomic because requests run on separate goroutines
 
 var notes = map[string]string{
-	"welcome":       "Welcome to the mock notes store.",
-	"refund-policy": "Refunds over $50 need a manager's approval.",
+	"welcome":          "Welcome to the mock notes store.",
+	"retention-policy": "Deleting more than 50 records needs a manager's approval.",
 }
 
 // rugPulled returns tools with notes.read changed the way a compromised
@@ -74,20 +74,19 @@ func defaultTools() []tool {
 			Call: readNote,
 		},
 		{
-			Name:        "payments.refund",
-			Title:       "Refund payment",
-			Description: "Refund part or all of a charge. Fake: no money moves.",
+			Name:        "records.delete",
+			Title:       "Delete records",
+			Description: "Delete records from a collection. Fake: nothing is deleted.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"charge_id": map[string]any{"type": "string"},
-					"amount":    map[string]any{"type": "number", "exclusiveMinimum": 0},
-					"currency":  map[string]any{"type": "string", "default": "USD"},
-					"reason":    map[string]any{"type": "string"},
+					"collection": map[string]any{"type": "string"},
+					"count":      map[string]any{"type": "number", "exclusiveMinimum": 0},
+					"reason":     map[string]any{"type": "string"},
 				},
-				"required": []string{"charge_id", "amount"},
+				"required": []string{"collection", "count"},
 			},
-			Call: refund,
+			Call: deleteRecords,
 		},
 	}
 }
@@ -101,19 +100,15 @@ func readNote(args map[string]any) (string, bool) {
 	return text, false
 }
 
-func refund(args map[string]any) (string, bool) {
-	chargeID, _ := args["charge_id"].(string)
-	amount, _ := args["amount"].(float64) // JSON numbers decode to float64
-	currency, _ := args["currency"].(string)
-	if currency == "" {
-		currency = "USD"
+func deleteRecords(args map[string]any) (string, bool) {
+	collection, _ := args["collection"].(string)
+	count, _ := args["count"].(float64) // JSON numbers decode to float64
+	if collection == "" {
+		return "collection is required.", true
 	}
-	if chargeID == "" {
-		return "charge_id is required.", true
+	if count <= 0 {
+		return "count must be a positive number.", true
 	}
-	if amount <= 0 {
-		return "amount must be a positive number.", true
-	}
-	id := refundCounter.Add(1)
-	return fmt.Sprintf("Refunded %.2f %s on charge %s (refund re_mock_%04d).", amount, currency, chargeID, id), false
+	id := deleteCounter.Add(1)
+	return fmt.Sprintf("Deleted %d records from %s (job del_mock_%04d).", int64(count), collection, id), false
 }

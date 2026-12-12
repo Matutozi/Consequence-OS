@@ -21,7 +21,7 @@ from consequence_verify import Client, ReceiptMiddleware, receipt_from
 app = FastAPI()
 app.add_middleware(
     ReceiptMiddleware,
-    verifier=Client("http://consequence-os:8080", os.environ["CONSEQUENCE_KEY_RECEIVER_PAYMENTS"]),
+    verifier=Client("http://consequence-os:8080", os.environ["CONSEQUENCE_KEY_RECEIVER_RECORDS"]),
     paths=["/mcp"],
 )
 

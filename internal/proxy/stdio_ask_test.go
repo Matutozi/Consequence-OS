@@ -60,20 +60,20 @@ func answer(state, action string, approve bool) string {
 }
 
 func TestAskInClient(t *testing.T) {
-	big := `{"charge_id":"ch_1","amount":5000}`
+	big := `{"collection":"logs_1","amount":5000}`
 
 	t.Run("yes", func(t *testing.T) {
 		f := newStdioFixture(t, askInClient)
-		f.send(modernCall(1, "payments.refund", big, formCaps, ""))
+		f.send(modernCall(1, "records.delete", big, formCaps, ""))
 		msg, state := question(t, f.recv())
-		if !strings.Contains(msg, "payments.refund needs your approval") || !strings.Contains(msg, `"amount":5000`) {
+		if !strings.Contains(msg, "records.delete needs your approval") || !strings.Contains(msg, `"amount":5000`) {
 			t.Errorf("question = %q", msg)
 		}
-		if strings.Contains(f.received(), "payments.refund") {
+		if strings.Contains(f.received(), "records.delete") {
 			t.Fatal("the call reached the server before anyone answered")
 		}
-		f.send(modernCall(2, "payments.refund", big, formCaps, answer(state, "accept", true)))
-		if got := f.recv(); !strings.Contains(got, `"id":2`) || !strings.Contains(got, "ran tools/call payments.refund") {
+		f.send(modernCall(2, "records.delete", big, formCaps, answer(state, "accept", true)))
+		if got := f.recv(); !strings.Contains(got, `"id":2`) || !strings.Contains(got, "ran tools/call records.delete") {
 			t.Fatalf("after yes: %s", got)
 		}
 		got := f.received()
@@ -95,26 +95,26 @@ func TestAskInClient(t *testing.T) {
 
 	t.Run("no", func(t *testing.T) {
 		f := newStdioFixture(t, askInClient)
-		f.send(modernCall(1, "payments.refund", big, formCaps, ""))
+		f.send(modernCall(1, "records.delete", big, formCaps, ""))
 		_, state := question(t, f.recv())
-		f.send(modernCall(2, "payments.refund", big, formCaps, answer(state, "decline", false)))
+		f.send(modernCall(2, "records.delete", big, formCaps, answer(state, "decline", false)))
 		if got := f.recv(); !strings.Contains(got, "Rejected: the user declined") {
 			t.Errorf("after no: %s", got)
 		}
-		f.send(modernCall(3, "payments.refund", big, formCaps, answer(state, "accept", false)))
+		f.send(modernCall(3, "records.delete", big, formCaps, answer(state, "accept", false)))
 		if got := f.recv(); !strings.Contains(got, "Rejected") {
 			t.Errorf("accept with approve false: %s", got)
 		}
-		if strings.Contains(f.received(), "payments.refund") {
+		if strings.Contains(f.received(), "records.delete") {
 			t.Error("a declined call reached the server")
 		}
 	})
 
 	t.Run("dismissed", func(t *testing.T) {
 		f := newStdioFixture(t, askInClient)
-		f.send(modernCall(1, "payments.refund", big, formCaps, ""))
+		f.send(modernCall(1, "records.delete", big, formCaps, ""))
 		_, state := question(t, f.recv())
-		f.send(modernCall(2, "payments.refund", big, formCaps, answer(state, "cancel", false)))
+		f.send(modernCall(2, "records.delete", big, formCaps, answer(state, "cancel", false)))
 		// Not asked again straight away: the person said they don't want to choose now.
 		if got := f.recv(); !strings.Contains(got, "Approval pending") || !strings.Contains(got, "consequenced -approve") {
 			t.Errorf("after cancel: %s", got)
@@ -123,7 +123,7 @@ func TestAskInClient(t *testing.T) {
 
 	t.Run("a forged or misused answer approves nothing", func(t *testing.T) {
 		f := newStdioFixture(t, askInClient)
-		f.send(modernCall(1, "payments.refund", big, formCaps, ""))
+		f.send(modernCall(1, "records.delete", big, formCaps, ""))
 		_, state := question(t, f.recv())
 		forged := state[:len(state)-2] + map[bool]string{true: "AA", false: "BB"}[!strings.HasSuffix(state, "AA")]
 		for i, extra := range []string{
@@ -131,16 +131,16 @@ func TestAskInClient(t *testing.T) {
 			answer(forged, "accept", true),
 			`"inputResponses":{"` + askKey + `":{"action":"accept","content":{"approve":true}}}`, // no state at all
 		} {
-			f.send(modernCall(10+i, "payments.refund", big, formCaps, extra))
+			f.send(modernCall(10+i, "records.delete", big, formCaps, extra))
 			question(t, f.recv()) // asked again; nothing decided
 		}
 		// The real state, sent with other arguments, approves nothing either:
 		// not the call it came with, nor the one it was asked about.
-		f.send(modernCall(20, "payments.refund", `{"charge_id":"ch_1","amount":9000}`, formCaps, answer(state, "accept", true)))
+		f.send(modernCall(20, "records.delete", `{"collection":"logs_1","amount":9000}`, formCaps, answer(state, "accept", true)))
 		question(t, f.recv())
-		f.send(modernCall(21, "payments.refund", big, formCaps, ""))
+		f.send(modernCall(21, "records.delete", big, formCaps, ""))
 		question(t, f.recv())
-		if strings.Contains(f.received(), "payments.refund") {
+		if strings.Contains(f.received(), "records.delete") {
 			t.Errorf("a call got through:\n%s", f.received())
 		}
 	})
@@ -148,7 +148,7 @@ func TestAskInClient(t *testing.T) {
 	t.Run("a client that can't show forms", func(t *testing.T) {
 		f := newStdioFixture(t, askInClient)
 		for i, caps := range []string{`{}`, `{"elicitation":{"url":{}}}`} {
-			f.send(modernCall(1+i, "payments.refund", big, caps, ""))
+			f.send(modernCall(1+i, "records.delete", big, caps, ""))
 			if got := f.recv(); !strings.Contains(got, "Approval pending") {
 				t.Errorf("caps %s: %s", caps, got)
 			}
@@ -157,7 +157,7 @@ func TestAskInClient(t *testing.T) {
 
 	t.Run("off unless asked for", func(t *testing.T) {
 		f := newStdioFixture(t)
-		f.send(modernCall(1, "payments.refund", big, formCaps, ""))
+		f.send(modernCall(1, "records.delete", big, formCaps, ""))
 		if got := f.recv(); !strings.Contains(got, "Approval pending") {
 			t.Errorf("got %s", got)
 		}

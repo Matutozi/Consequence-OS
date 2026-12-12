@@ -14,7 +14,7 @@ Before the policy decides on a call, ConsequenceOS assesses it: what the call wo
 | `targets` | what the call acts on, such as `path:internal/billing/` | none |
 | `source` | where the assessment came from: `config` or `map` | `config` |
 
-Every assessment also carries **reasons**: one plain sentence for each thing that set the score, such as "payments.refund is listed as irreversible in the tools map." Approvers see them on the approval page, and `consequenced -tool` prints them.
+Every assessment also carries **reasons**: one plain sentence for each thing that set the score, such as "records.delete is listed as irreversible in the tools map." Approvers see them on the approval page, and `consequenced -tool` prints them.
 
 A tool that isn't in the tools map scores 80, as irreversible. A resource or prompt that isn't listed scores 0, as a read.
 
