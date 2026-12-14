@@ -1,0 +1,94 @@
+# A version 1 server config that uses every setting the server reads.
+# Frozen: see testdata/contracts/README.md.
+version: 1
+mode: enforce
+
+listen: "127.0.0.1:8080"
+public_url: "https://consequence.example"
+upstream: "https://records.example/mcp"
+upstream_auth_env: RECORDS_TOKEN
+approval_validity: 10m
+approval_timeout: 1h
+max_pending_approvals: 20
+default_allow_below: 20
+
+admin_token_env: CONSEQUENCE_ADMIN_TOKEN
+allowed_origins: ["http://localhost:3000"]
+
+receipts:
+  ttl: 5m
+  ed25519_key_env: CONSEQUENCE_SIGNING_KEY_ED25519
+  mldsa87_key_env: CONSEQUENCE_SIGNING_KEY_MLDSA87
+  previous_keys_env: CONSEQUENCE_PREVIOUS_KEYS
+  previous_keys_until: "2026-12-15T00:00:00Z"
+
+database_url_env: CONSEQUENCE_DATABASE_URL
+
+email:
+  smtp_url_env: CONSEQUENCE_SMTP_URL
+  from: approvals@acme.example
+
+owners:
+  - id: acme
+    approvers: [ada@acme.example, bo@acme.example]
+
+agents:
+  - id: support-bot
+    owner_id: acme
+    api_key_env: CONSEQUENCE_KEY_SUPPORT_BOT
+  - id: billing-bot
+    owner_id: acme
+    api_key_env: CONSEQUENCE_KEY_BILLING_BOT
+
+receivers:
+  - id: records-api
+    api_key_env: CONSEQUENCE_KEY_RECEIVER_RECORDS
+upstream_receiver: records-api
+
+tool_pins:
+  disabled: false
+  unnamed_arguments: refuse
+
+tools:
+  notes.read: read
+  records.update: reversible
+  records.delete: irreversible
+  purchase_order.confirm: irreversible
+
+rules:
+  - name: small-po-trusted-supplier
+    tool: purchase_order.confirm
+    agents: [billing-bot]
+    when:
+      - { arg: amount, op: lt, value: 500 }
+      - { arg: supplier, op: in, value: [Coleman Cables, Acme Steel] }
+    action: allow
+  - name: daily-delete-cap
+    tool: records.delete
+    when: { arg: count, op: lte, value: 50 }
+    limit: { sum: count, max: 500, per: 24h }
+    action: ask
+  - name: hourly-update-cap
+    tool: records.update
+    limit: { max: 100, per: 1h }
+    action: ask
+  - name: after-hours-deletes
+    tool: records.delete
+    outside: { days: [mon, tue, wed, thu, fri], hours: "09:00-17:00", timezone: Africa/Lagos }
+    action: ask
+  - name: no-weekend-irreversible
+    tool: "*"
+    consequence: { arg: reversibility, op: eq, value: none }
+    during: { days: [sat, sun], timezone: Africa/Lagos }
+    action: deny
+  - name: serious-asks
+    tool: "*"
+    consequence: { arg: score, op: gte, value: 70 }
+    action: ask
+  - name: no-secret-prompts
+    tool: server:elicitation
+    when: { arg: message, op: like, value: ["*password*", "*api key*"], fold: true }
+    action: deny
+  - name: retention-policy-is-internal
+    tool: "resource:note://retention-policy"
+    action: deny

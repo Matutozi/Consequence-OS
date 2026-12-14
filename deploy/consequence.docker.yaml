@@ -1,6 +1,7 @@
 # ConsequenceOS config for docker-compose. Same policy as consequence.yaml;
 # only the addresses, storage and email differ. Secrets come from .env.
 
+version: 1   # the config file format; left out, it is 1
 listen: "0.0.0.0:8080"                  # inside the container; compose publishes it on 127.0.0.1
 public_url: "http://localhost:8080"      # what links in emails point at
 upstream: "http://mockmcp:9090/mcp"
