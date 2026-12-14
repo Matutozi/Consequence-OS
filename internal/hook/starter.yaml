@@ -7,6 +7,7 @@
 # ask: Claude Code asks you first.
 # allow: ConsequenceOS says nothing, and Claude Code's own permissions apply.
 
+version: 1   # the config file format; left out, it is 1
 state_dir: {{STATE_DIR}}   # the audit log and limits; see them with consequenced -hook claude-code -log
 local_agent: { id: claude-code, owner_id: me }
 

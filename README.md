@@ -566,6 +566,7 @@ One YAML file names everything, and secrets live in environment variables that t
 
 | Setting | Meaning |
 |---|---|
+| `version` | The config file format: `1`, the only one so far, and what a file without it is. A file with a version this build doesn't read is refused at startup. See [Contracts](CONTRIBUTING.md#contracts) |
 | `mode` | `enforce` (the default), or `observe`: decide and audit every call, but stop none. See [Observe mode](#observe-mode) |
 | `listen`, `public_url` | Where to listen (overridden by `$CONSEQUENCE_LISTEN`, and that by `-listen`), and the base URL used in approval links |
 | `upstream` | The MCP server to forward to |

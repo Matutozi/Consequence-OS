@@ -1,0 +1,36 @@
+# A version 1 config for the local modes (the Claude Code hook and
+# -stdio) that uses every setting they read. Frozen: see
+# testdata/contracts/README.md.
+version: 1
+mode: observe
+
+state_dir: ~/.consequence
+local_agent: { id: claude-code, owner_id: me }
+
+stdio_env: [GITHUB_API_URL]
+stdio_env_file: ~/.consequence/github.env
+stdio_ask_in_client: false
+
+tool_pins:
+  unnamed_arguments: allow
+
+default_allow_below: 20
+
+tools:
+  Read: read
+  Edit: reversible
+  Bash: irreversible
+
+rules:
+  - name: no-force-push
+    tool: Bash
+    agents: [claude-code]
+    when: { arg: command, op: like, value: ["*git push*--force*"] }
+    action: deny
+  - name: busy-editing
+    tool: Edit
+    limit: { max: 200, per: 1h }
+    action: ask
+  - name: shell-asks
+    tool: Bash
+    action: ask

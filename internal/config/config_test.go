@@ -661,6 +661,53 @@ func TestMode(t *testing.T) {
 	}
 }
 
+func TestVersion(t *testing.T) {
+	env := baseEnv(map[string]string{"KEY_SUPPORT": "k", "HOME": "/home/ada"})
+	local := "state_dir: ~/.consequence\n"
+
+	// Left out, a file is version 1: every config written before versions were.
+	for name, yaml := range map[string]string{"left out": "", "version: 1": "version: 1\n"} {
+		if cfg, err := Parse([]byte(yaml+validYAML), env); err != nil {
+			t.Errorf("%s: Parse: %v", name, err)
+		} else if cfg.Version != FileVersion {
+			t.Errorf("%s: Parse read version %d", name, cfg.Version)
+		}
+		if cfg, err := ParseLocal([]byte(yaml+local), env); err != nil {
+			t.Errorf("%s: ParseLocal: %v", name, err)
+		} else if cfg.Version != FileVersion {
+			t.Errorf("%s: ParseLocal read version %d", name, cfg.Version)
+		}
+	}
+
+	for name, tt := range map[string]struct{ yaml, want string }{
+		"newer":   {"version: 2\n", "version 2 is newer than this consequenced reads (version 1)"},
+		"zero":    {"version: 0\n", "version 0 doesn't exist"},
+		"below":   {"version: -1\n", "version -1 doesn't exist"},
+		"a word":  {"version: one\n", `version "one" must be a whole number`},
+		"quoted":  {"version: \"1\"\n", `version "1" must be a whole number`},
+		"decimal": {"version: 1.5\n", "version 1.5 must be a whole number"},
+		// A newer file has fields this build doesn't know. Its version is
+		// the reason to give, not the first field the strict decode trips on.
+		"newer with new fields": {"version: 2\napprover_groups: []\n", "version 2 is newer"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Parse([]byte(tt.yaml+validYAML), env); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Parse: err = %v, want %q", err, tt.want)
+			}
+			if _, err := ParseLocal([]byte(tt.yaml+local), env); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("ParseLocal: err = %v, want %q", err, tt.want)
+			}
+			path := filepath.Join(t.TempDir(), "consequence.yaml")
+			if err := os.WriteFile(path, []byte(tt.yaml+validYAML), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := LoadPolicy(path); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("LoadPolicy: err = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestRuleAgents(t *testing.T) {
 	env := baseEnv(map[string]string{"KEY_A": "a", "KEY_B": "b"})
 	server := "upstream: http://localhost:9090/mcp\n" + base +
