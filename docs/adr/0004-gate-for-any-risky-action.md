@@ -1,0 +1,5 @@
+# The gate guards any risky action, by agents, scripts or people; detecting intrusions is not its job
+
+ConsequenceOS decides and records risky calls whoever makes them: an AI agent, a script, or a person using a credential. A caller with a stolen or misused credential still needs a policy decision, an approval where the policy asks for one, and a valid receipt before a tool server acts. The engine does not scan systems, collect logs or look for intruders; that is detection, and it belongs to other tools. This widens who the gate serves but not what it defends against: ADR 0001 still holds, so someone who controls the machine running the gate, its keys or its database is out of scope.
+
+We chose this because the controls are the same whoever calls, so the gate's value does not depend on the caller being an agent, while detection would need different technology and would pull the engine away from what it can honestly guarantee. The cost is a broader pitch that must be stated with care: the gate limits what a stolen credential can do, but it cannot stop an attacker who owns the gate itself.
