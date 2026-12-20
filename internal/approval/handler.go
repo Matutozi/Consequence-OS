@@ -256,7 +256,7 @@ var pageTemplate = template.Must(template.New("approval").Parse(`<!doctype html>
   table { width:100%; border-collapse:collapse; margin:8px 0 16px; }
   th, td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
   th { width:35%; color:var(--muted); font-weight:500; }
-  .meta { color:var(--muted); font-size:.85rem; }
+  .meta { color:var(--muted); font-size:.85rem; overflow-wrap:anywhere; }
   .score { margin:0 0 4px; } .reasons { margin:0 0 16px; padding-left:20px; color:var(--muted); }
   .buttons { display:flex; gap:12px; margin-top:20px; }
   button { flex:1; font:inherit; font-weight:600; padding:12px; border-radius:8px; border:0; cursor:pointer; color:#fff; }
