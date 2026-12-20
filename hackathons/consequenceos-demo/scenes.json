@@ -1,0 +1,52 @@
+[
+  {
+    "id": "01-problem",
+    "title": "Agents now take actions",
+    "say": "AI agents don't just answer questions any more. They delete records, send emails and change production systems. Most teams either trust the agent, or block it completely. ConsequenceOS is the layer in between."
+  },
+  {
+    "id": "02-how",
+    "title": "One gate, three answers",
+    "say": "It sits between an agent and its tools. Every call gets a consequence score and is checked against your policy: allow, ask a person, or deny. Each tool call it lets through carries a signed receipt."
+  },
+  {
+    "id": "03-allow",
+    "title": "Routine work goes straight through",
+    "say": "Here, an agent asks to delete twenty records. This policy allows small deletes, so the call goes straight through, and the tool server checks its receipt."
+  },
+  {
+    "id": "04-held",
+    "title": "A risky call is held",
+    "say": "Now it asks to delete five thousand. That call is held, and nothing is deleted. The agent tries to approve its own request, and it's refused."
+  },
+  {
+    "id": "05-email",
+    "title": "The approver gets an email",
+    "say": "Instead, a person gets an email with a link sent only to them."
+  },
+  {
+    "id": "06-approve",
+    "title": "A person decides",
+    "say": "They see the exact action, its consequence score, and the reasons behind it. Ada approves."
+  },
+  {
+    "id": "07-once",
+    "title": "One approval, one call",
+    "say": "The agent repeats the same call, and this time it runs. It tries once more, and it's held again. One approval covers exactly one call."
+  },
+  {
+    "id": "08-bypass",
+    "title": "No receipt, no action",
+    "say": "What if something goes around the gate? The tool server refuses a call with no receipt. A forged receipt is refused too."
+  },
+  {
+    "id": "09-audit",
+    "title": "A log that shows tampering",
+    "say": "Every decision is in an audit log, where each entry is chained to the one before it. So let's cheat. We edit the database to make the held delete look allowed. The check finds the exact entry we changed."
+  },
+  {
+    "id": "10-close",
+    "title": "No receipt, no action.",
+    "say": "ConsequenceOS is open source, and you can run this demo yourself. No receipt, no action."
+  }
+]

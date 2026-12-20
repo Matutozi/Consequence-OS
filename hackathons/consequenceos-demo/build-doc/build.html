@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How ConsequenceOS is built</title>
+<style>
+  @font-face { font-family:Doc; src:url("file:///mnt/c/Windows/Fonts/segoeui.ttf"), local("DejaVu Sans"); }
+  @font-face { font-family:Doc; font-weight:bold; src:url("file:///mnt/c/Windows/Fonts/segoeuib.ttf"), local("DejaVu Sans Bold"); }
+  @font-face { font-family:Mono; src:url("file:///mnt/c/Windows/Fonts/consola.ttf"), local("DejaVu Sans Mono"); }
+  @page { size:A4; margin:16mm 18mm 16mm; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:10.2pt/1.45 Doc, sans-serif; color:#17212a; }
+  h1 { font-size:23pt; line-height:1.15; margin:0 0 3pt; }
+  .sub { color:#51606c; margin:0 0 12pt; font-size:11pt; }
+  h2 { font-size:13.5pt; margin:15pt 0 5pt; color:#1d5c38; break-after:avoid; }
+  p { margin:0 0 6pt; }
+  ul, ol { margin:0 0 6pt; padding-left:15pt; } li { margin-bottom:3pt; }
+  code, pre { font-family:Mono, monospace; font-size:9.3pt; }
+  table { width:100%; border-collapse:collapse; margin:4pt 0 8pt; font-size:9.6pt; }
+  th, td { text-align:left; vertical-align:top; padding:4pt 7pt 4pt 0; border-bottom:.6pt solid #cfd8de; }
+  th { color:#51606c; font-weight:bold; }
+  tr, .keep { break-inside:avoid; }
+  .flow { display:grid; grid-template-columns:1fr 62pt 1.5fr 62pt 1.15fr; align-items:center; text-align:center; margin:8pt 0 4pt; }
+  .box { border:1pt solid #8b99a4; border-radius:5pt; padding:8pt 6pt; } .box b { display:block; font-size:11pt; }
+  .box.main { border:1.6pt solid #1d5c38; background:#f1f8f3; }
+  .arrow { font-size:8.4pt; color:#51606c; line-height:1.25; } .arrow span { display:block; font-size:15pt; color:#17212a; line-height:1; }
+  .small { font-size:9pt; color:#51606c; }
+  .side { display:grid; grid-template-columns:1fr 168pt; gap:16pt; align-items:start; }
+  .side img { width:100%; border-radius:5pt; } .side figure { margin:0; }
+  .formula { font-family:Mono, monospace; background:#f3f6f8; padding:6pt 9pt; border-radius:4pt; margin:4pt 0 7pt; }
+</style>
+</head>
+<body>
+<h1>How ConsequenceOS is built</h1>
+<p class="sub">A safety gate for AI agents. Emmanuel Sobowale, December 2026</p>
+
+<p>AI agents now delete records, send emails and change production systems. ConsequenceOS sits between an agent and the tools it uses. It checks each call against a written policy, holds risky calls until a person approves, and attaches a signed receipt to every tool call it lets through. The tool server can refuse any call without a valid receipt: <b>no receipt, no action</b>.</p>
+<p>It doesn't try to spot malicious prompts. It never reads the conversation, only the action, so persuading the agent doesn't change what the gate allows.</p>
+
+<h2>Architecture</h2>
+<div class="flow keep">
+  <div class="box"><b>Agent</b>has no keys to the tool server</div>
+  <div class="arrow">tool call<span>→</span></div>
+  <div class="box main"><b>ConsequenceOS</b>score, policy, approvals, receipts, audit log</div>
+  <div class="arrow">call + receipt<span>→</span></div>
+  <div class="box"><b>Tool server</b>checks the receipt, then acts</div>
+</div>
+<p class="small">Agents connect over MCP, the protocol they use to call tools. The same gate can also wrap a local MCP server, or run as a Claude Code hook with no server or database.</p>
+
+<table>
+  <tr><th style="width:22%">Part</th><th>What it does</th><th style="width:30%">Code</th></tr>
+  <tr><td><b>Gate</b></td><td>The one place decisions are made. Each way of connecting only translates to and from it.</td><td><code>internal/gate</code></td></tr>
+  <tr><td><b>Policy engine</b></td><td>YAML rules, checked top to bottom: arguments, spending and rate limits, time windows, roles.</td><td><code>internal/policy</code></td></tr>
+  <tr><td><b>Approvals</b></td><td>Emails each approver their own link, and lets an approved call through once.</td><td><code>internal/approval</code></td></tr>
+  <tr><td><b>Receipts</b></td><td>Signs each allowed tool call.</td><td><code>internal/receipt</code></td></tr>
+  <tr><td><b>Receiver check</b></td><td>Ready-made middleware for Go and Python services.</td><td><code>pkg/verify</code>, <code>python/</code></td></tr>
+  <tr><td><b>Audit log</b></td><td>Records every decision in a hash chain.</td><td><code>internal/audit</code></td></tr>
+  <tr><td><b>Storage</b></td><td>PostgreSQL for teams, files for one machine, or memory for trying it out.</td><td><code>internal/store</code></td></tr>
+</table>
+<p>The server is a single Go program with two direct dependencies: a PostgreSQL driver and a YAML parser.</p>
+
+<h2>What happens to a call</h2>
+<div class="side">
+<div>
+<ol>
+  <li><b>Read it one way only.</b> Requests that two parsers could read differently, such as ones with duplicate JSON keys, are refused.</li>
+  <li><b>Check the tool.</b> Its definition must match the one first seen, so a server can't quietly change what a tool does.</li>
+  <li><b>Score it</b> from 0 to 100. Reads score 0, reversible tools 40 and irreversible tools 80.</li>
+  <li><b>Apply the policy.</b> The first matching rule decides: allow, ask or deny.</li>
+  <li><b>If it asks, hold it.</b> The approver sees the exact action, its score and the reasons. An approval covers the same agent, tool and arguments, once, for 10 minutes by default.</li>
+  <li><b>If it's allowed,</b> sign a receipt, write the audit entry, then forward the call.</li>
+</ol>
+<p>If the audit log, the approval store or signing is unavailable, the call is not forwarded.</p>
+</div>
+<figure class="keep"><img src="approval.png" alt="The approval page for a held 5,000-record delete"><figcaption class="small">The approval page, from the demo.</figcaption></figure>
+</div>
+
+<h2>The receipt</h2>
+<p>Most approval tools decide whether to forward a call, but the system that acts never sees that decision. The receipt is proof it can check for itself. Before acting, the tool server confirms that the receipt:</p>
+<ul>
+  <li>is signed with both of ConsequenceOS's keys: Ed25519, and ML-DSA-87, which is designed to resist quantum computers;</li>
+  <li>names this service, this tool and these exact arguments, compared by hash;</li>
+  <li>is less than five minutes old (the default), and has not been used before.</li>
+</ul>
+<p>It also says who allowed the call: a policy rule, or a named person. The format follows the content rules of an IETF Internet-Draft, <a href="https://datatracker.ietf.org/doc/draft-izmaylov-agent-permission-receipts/">draft-izmaylov-agent-permission-receipts</a>.</p>
+
+<div class="keep">
+<h2>The audit log</h2>
+<p>Each entry's hash covers its own contents and the hash of the entry before it:</p>
+<div class="formula">hash(n) = SHA-256( entry(n) + hash(n-1) )</div>
+<p>Editing an old entry breaks the chain at that point, and one command finds it. In the demo video, an entry is edited directly in the database and the check names it. The log stores a hash of each call's arguments, never their values.</p>
+</div>
+
+<div>
+<h2>Design decisions</h2>
+<table>
+  <tr><th style="width:36%">Decision</th><th>Why</th></tr>
+  <tr><td><b>Allow rules match strictly, deny rules loosely</b></td><td>An odd spelling of an argument name can only make the result stricter, never slip past a rule.</td></tr>
+  <tr><td><b>Approval happens on our page, not in chat</b></td><td>Identity checks and replay protection stay in one place. Slack and similar tools will only deliver a link.</td></tr>
+  <tr><td><b>One core for every industry</b></td><td>Security fixes happen once. Industry add-ons may make a decision stricter, never looser.</td></tr>
+  <tr><td><b>Policies have tests</b></td><td>Teams list calls and the decisions they expect, and run them in CI. Observe mode shows what a policy would stop before it stops anything.</td></tr>
+</table>
+</div>
+
+<div class="keep">
+<h2>How it was built and tested</h2>
+<p>I designed each phase and wrote its tests first, then used AI to help with the implementation. The current codebase was started in November 2026 and has reached v0.7.0.</p>
+<table>
+  <tr><th style="width:36%">Measure</th><th>Result</th></tr>
+  <tr><td>Size</td><td>About 16,000 lines of Go, plus about 14,000 lines of Go tests</td></tr>
+  <tr><td>Automated tests</td><td>More than 300 Go test functions and 36 Python tests, all passing</td></tr>
+  <tr><td>Time added to an allowed call</td><td>About 1.5 ms, mostly for the two signatures</td></tr>
+  <tr><td>Time to deny a call</td><td>Under 0.1 ms</td></tr>
+</table>
+<p class="small">Timings are from the repo's benchmark on a 2017 laptop processor (Intel i7-7820HQ) with in-memory storage. A database or network adds its own time.</p>
+</div>
+
+<div class="keep">
+<h2>An idea that didn't work</h2>
+<p>The score belongs to the tool, so deleting one record and deleting 5,000 score the same. I tried multiplying it by how many records a call touches and where the data goes. Across 7 test cases, 3 decisions were wrong before, and the same 3 were wrong after. Two plain rules on the call's arguments fixed 2 of the 3, and anyone can read why. So policy rules tell calls apart today, and the multiplier was never added to the gate.</p>
+</div>
+
+<div class="keep">
+<h2>What it doesn't do yet</h2>
+<ul>
+  <li><b>Explain the full blast radius.</b> A map of the real system, showing what an action could break, is the next big step.</li>
+  <li><b>Protect a compromised machine.</b> Someone who controls the server, its keys or its database is out of scope.</li>
+  <li><b>Catch calls that don't go through it.</b> The strongest protection needs the tool server to check receipts.</li>
+  <li><b>Notify approvers in chat.</b> Approvals go by email today. Webhooks for Slack, WhatsApp and others are planned.</li>
+</ul>
+</div>
+
+<div class="keep">
+<h2>Try it</h2>
+<p>With Docker, <code>git</code>, <code>curl</code> and <code>make</code>:</p>
+<div class="formula">git clone https://github.com/Matutozi/Consequence-OS.git<br>cd Consequence-OS &amp;&amp; make up<br>./scripts/demo-approval.sh</div>
+<p>When it pauses, approve the request from the email at <code>http://localhost:8025</code>. The code is open source under Apache-2.0: <a href="https://github.com/Matutozi/Consequence-OS">github.com/Matutozi/Consequence-OS</a></p>
+</div>
+</body>
+</html>

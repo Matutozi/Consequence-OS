@@ -1,0 +1,25 @@
+ConsequenceOS: a safety gate for AI agents
+==========================================
+
+In this zip
+  ConsequenceOS-build.pdf   how it is built, in three pages
+  demo.mp4                  the demo video (1:48), with demo.srt for subtitles
+  screenshots/              the main moments from the video
+
+Run it yourself (needs Docker with Compose, git, curl and make)
+
+  git clone https://github.com/Matutozi/Consequence-OS.git
+  cd Consequence-OS
+  make up                        the first build takes a few minutes
+  ./scripts/demo-approval.sh     a 5,000-record delete is held; you approve it
+  ./scripts/demo-receipts.sh     calls with no receipt, or a forged one, are refused
+
+When the first script pauses, open http://localhost:8025, open the email to
+ada@acme.example, follow its link and click Approve. Then press Enter in the
+terminal.
+
+It uses ports 8080, 8025 and 9090 on your machine. The tool server is a mock, so
+no real data is deleted. To remove everything: docker compose down -v
+
+Code (Apache-2.0)   https://github.com/Matutozi/Consequence-OS
+Website             https://consequenceos.emmanelsobowale.dev

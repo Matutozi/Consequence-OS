@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ConsequenceOS demo stage</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; width:1920px; height:1080px; overflow:hidden; background:#0e1418; color:#e5ecf1;
+         font:30px/1.45 system-ui, "Segoe UI", "DejaVu Sans", sans-serif; padding:72px 110px; display:flex; flex-direction:column; }
+  header { color:#93a2ae; font-size:26px; display:flex; justify-content:space-between; }
+  header b { color:#e5ecf1; }
+  h1 { font-size:60px; line-height:1.15; margin:26px 0 34px; letter-spacing:-.01em; }
+  #body { flex:1; display:flex; flex-direction:column; gap:26px; padding-top:50px; }
+  .card { background:#151d23; border:1px solid #27333c; border-left:8px solid var(--c,#4b5b67); border-radius:14px; padding:26px 34px; animation:in .35s ease-out; }
+  @keyframes in { from { opacity:0; transform:translateY(14px); } }
+  .who { color:#93a2ae; font-size:24px; }
+  .call, pre { font-family:ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; }
+  .call { font-size:34px; margin:4px 0 0; }
+  .verdict { display:inline-block; color:var(--c); font-weight:700; font-size:30px; margin-top:14px; }
+  .reply { margin-top:4px; font-size:27px; color:#c4d0d9; overflow-wrap:anywhere; }
+  pre { margin:8px 0 0; font-size:25px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .ok { --c:#6fcf94; } .no { --c:#f08a80; } .wait { --c:#e9b54f; }
+  .flow { display:grid; grid-template-columns:1fr 70px 1.25fr 70px 1fr; align-items:center; text-align:center; }
+  .box { background:#151d23; border:2px solid #27333c; border-radius:16px; padding:40px 24px; font-size:34px; font-weight:600; }
+  .box small { display:block; font-weight:400; color:#93a2ae; font-size:25px; margin-top:8px; }
+  .box.main { border-color:#6fcf94; }
+  .arrow { font-size:48px; color:#93a2ae; }
+  .three { display:grid; grid-template-columns:repeat(3,1fr); gap:26px; margin-top:24px; }
+  .three .card { border-left-width:1px; border-top:8px solid var(--c); font-size:27px; color:#c4d0d9; }
+  .three b { color:var(--c); font-size:36px; display:block; }
+  .big { font-size:46px; line-height:1.5; }
+  table { border-collapse:collapse; width:100%; font-size:25px; }
+  td, th { text-align:left; padding:9px 16px; border-bottom:1px solid #27333c; white-space:nowrap; }
+  th { color:#93a2ae; font-weight:500; }
+  tr.hit td { background:#3a2020; color:#ffc9c3; }
+</style>
+<header><b>ConsequenceOS</b><span>Real calls to a local demo stack</span></header>
+<h1 id="title"></h1>
+<div id="body"></div>
+<script>
+  const body = document.getElementById('body');
+  window.scene = (title) => { document.getElementById('title').textContent = title; body.replaceChildren(); };
+  window.html = (markup) => body.insertAdjacentHTML('beforeend', markup);
+</script>

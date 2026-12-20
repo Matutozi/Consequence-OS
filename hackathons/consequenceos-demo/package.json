@@ -1,0 +1,18 @@
+{
+  "name": "consequenceos-demo-video",
+  "private": true,
+  "type": "module",
+  "description": "Records the ConsequenceOS demo video from the real stack. Start with AGENTS.md.",
+  "scripts": {
+    "up": "./stack.sh up",
+    "down": "./stack.sh down",
+    "check": "node demo.mjs --check",
+    "record": "node demo.mjs",
+    "render": "node render.mjs",
+    "all": "./stack.sh up && node demo.mjs && node render.mjs && ./stack.sh down"
+  },
+  "dependencies": {
+    "ffmpeg-static": "5.3.0",
+    "playwright": "1.62.1"
+  }
+}
