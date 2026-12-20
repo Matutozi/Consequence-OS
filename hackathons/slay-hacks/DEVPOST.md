@@ -105,7 +105,7 @@ go, python, mcp, ollama, qwen, postgresql, docker, ed25519, ml-dsa
 
 - Code: https://github.com/Matutozi/Consequence-OS
 - Website: https://consequenceos.emmanelsobowale.dev
-- Video: (add the link after uploading `hackathons/consequenceos-demo/out-slay/demo.mp4`)
+- Video: https://youtu.be/t_jd1K0bS-o
 
 ## Try it out
 
@@ -118,6 +118,6 @@ Needs Docker with Compose, git, curl and make. The tool server is a mock, so no 
 
 To run the AI agent, follow `hackathons/ticket-agent/README.md` on the `slay-hacks` branch.
 
-## Screenshots to upload
+## Images to upload
 
-From `hackathons/consequenceos-demo/out-slay/stills/`: `02b-ticket.png`, `06-approve-page.png`, `08-bypass.png`, `09-audit.png`.
+Everything in `hackathons/slay-hacks/images/`, in number order.
