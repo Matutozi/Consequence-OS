@@ -79,4 +79,4 @@ Add a line when you stop: date, lane, what changed, what is next.
   it or the video, run `node build-doc/make-pdf.mjs && python3 build-doc/make-zip.py` to rebuild the upload zip.
 - 2026-12-20, SLAY HACKS cut: added `02b-ticket`, a real model tricked by a support ticket (narration 21.290s,
   same voice at -5%). The other scenes now use the collection `old_logs`, so Ada's approval is never about the
-  ticket. Rendered to `out-slay/demo.mp4` (2:09); `out/` is untouched. Next: the owner listens to it, then uploads it.
+  ticket. Rendered to `out-slay/demo.mp4` (2:10); `out/` is untouched. Next: the owner listens to it, then uploads it.

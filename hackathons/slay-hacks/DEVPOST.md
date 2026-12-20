@@ -1,14 +1,14 @@
 # Devpost entry: ConsequenceOS
 
-Paste each section into the matching Devpost field.
+The name and tagline have their own Devpost fields. Paste everything from "Inspiration" to "What's next" into the project description, then fill in "Built with", the links, the video and the images.
 
 ## Project name
 
-ConsequenceOS
+ConsequenceOS: A Safety Gate for AI Agents
 
 ## Tagline
 
-A safety gate for AI agents: risky actions wait for a person, and nothing runs without a signed receipt.
+No receipt, no action. Risky AI actions wait for a person, and the tool server refuses any call without a signed receipt.
 
 ## Inspiration
 
@@ -31,6 +31,12 @@ ConsequenceOS sits between an AI agent and the tools it uses. For every call, it
 It doesn't try to spot malicious text. It checks what the agent is about to do, so the decision doesn't depend on the model noticing the trick.
 
 It's for teams giving agents access to systems where mistakes are costly. It can also guard Claude Code on one developer's machine.
+
+## What it's like to use
+
+- **For the approver:** there's no app to install and no account to create. An email brings a link to one page, which shows what the agent wants to do, its score, the reasons and the exact details, with two buttons: Approve and Reject. It works on a phone, in light or dark mode, and says what happens if nobody decides.
+- **For the customer or agent user:** routine work isn't interrupted. When a call is held, the agent is told why and what to do next.
+- **For the team setting it up:** the rules are a short text file. Observe mode shows what a policy would stop before it stops anything.
 
 ## How I use AI
 
@@ -57,7 +63,7 @@ The gate is a single Go program with two direct dependencies. Agents connect ove
 
 The first commits are dated 2 November 2026, five days before the hackathon began. By 7 November there was a first version with a policy engine, approvals, receipts and an audit log: about 6,200 lines of Go.
 
-Since then I have added 51 of the project's 66 commits, and the Go code has grown to about 16,200 lines plus 13,800 lines of tests. The work from this period includes:
+Since then I have added more than three quarters of the project's commits, and the Go code has grown to about 16,200 lines plus 13,800 lines of tests. The work from this period includes:
 
 - consequence scores that rules can use
 - receipts that name the one service they are valid for

@@ -1,6 +1,6 @@
 # Narration script
 
-Total: 2:09. Written by `npm run render` from `scenes.json`: change the words there, not here.
+Total: 2:10. Written by `npm run render` from `scenes.json`: change the words there, not here.
 
 | Time | On screen | Say | Audio file |
 |---|---|---|---|
@@ -14,4 +14,4 @@ Total: 2:09. Written by `npm run render` from `scenes.json`: change the words th
 | 1:27–1:38 | One approval, one call | The agent repeats the same call, and this time it runs. It tries once more, and it's held again. One approval covers exactly one call. | `narration/07-once.mp3` |
 | 1:38–1:46 | No receipt, no action | What if something goes around the gate? The tool server refuses a call with no receipt. A forged receipt is refused too. | `narration/08-bypass.mp3` |
 | 1:46–2:01 | A log that shows tampering | Every decision is in an audit log, where each entry is chained to the one before it. So let's cheat. We edit the database to make the held delete look allowed. The check finds the exact entry we changed. | `narration/09-audit.mp3` |
-| 2:01–2:09 | No receipt, no action. | ConsequenceOS is open source, and you can run this demo yourself. No receipt, no action. | `narration/10-close.mp3` |
+| 2:01–2:10 | No receipt, no action. | ConsequenceOS is open source, and you can run this demo yourself. No receipt, no action. | `narration/10-close.mp3` |
