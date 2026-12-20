@@ -30,6 +30,11 @@ Needs Docker and Node 22. First time: `npm install && npx playwright install chr
    Use `node render.mjs --silent` to check the picture while the narration is incomplete.
 5. `npm run down` removes the demo stack and its data.
 
+A take empties its output folder first. Set `DEMO_OUT=out-slay` on `record` and `render` to keep the files in
+`out/`. Scene `02b-ticket` runs a real model before the take, so it needs Ollama with `qwen2.5:3b` and the
+environment in `../ticket-agent/README.md`. The model falls for the ticket in about 8 runs of 10; if it
+doesn't, the take stops, so start again.
+
 ## How the pieces fit
 
 - `scenes.json` is the only place for the words. `SCRIPT.md` and the subtitles are generated from it.
@@ -72,3 +77,6 @@ Add a line when you stop: date, lane, what changed, what is next.
   listens to the whole video, then uploads it.
 - 2026-12-20, Judge files: `build-doc/build.html` is the source of `out/ConsequenceOS-build.pdf`. After changing
   it or the video, run `node build-doc/make-pdf.mjs && python3 build-doc/make-zip.py` to rebuild the upload zip.
+- 2026-12-20, SLAY HACKS cut: added `02b-ticket`, a real model tricked by a support ticket (narration 21.290s,
+  same voice at -5%). The other scenes now use the collection `old_logs`, so Ada's approval is never about the
+  ticket. Rendered to `out-slay/demo.mp4` (2:09); `out/` is untouched. Next: the owner listens to it, then uploads it.

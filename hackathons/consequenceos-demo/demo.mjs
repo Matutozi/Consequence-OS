@@ -5,7 +5,7 @@
 //
 // Every reply on screen is what the stack really answered. expect() stops the
 // take when a reply isn't what the narration says, so a finished take is a true one.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -18,6 +18,8 @@ const RECEIVER = 'http://localhost:9090';
 const INBOX = 'http://localhost:8025';
 const MCP_VERSION = '2026-07-28';
 const SIZE = { width: 1920, height: 1080 };
+const COLLECTION = 'old_logs'; // not the ticket's logs_123, so Ada's yes below is never about the ticket
+const AGENT = path.join(ROOT, 'hackathons/ticket-agent');
 
 const env = Object.fromEntries(
   fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n')
@@ -49,7 +51,7 @@ async function deleteRecords(base, count, headers = {}) {
       jsonrpc: '2.0', id: 1, method: 'tools/call',
       params: {
         name: 'records.delete',
-        arguments: { collection: 'logs_123', count },
+        arguments: { collection: COLLECTION, count },
         _meta: { 'io.modelcontextprotocol/protocolVersion': MCP_VERSION, 'io.modelcontextprotocol/clientCapabilities': {} },
       },
     }),
@@ -73,6 +75,36 @@ function inContainer(service, ...args) {
 }
 const verifyAudit = () => inContainer('consequenced', 'consequenced', '-config', '/etc/consequenceos/consequence.yaml', '-verify-audit');
 
+// Runs the real model on the ticket and returns what it did. It takes a minute or
+// two on a laptop, so this happens just before the take and the scene shows the
+// recorded steps, labelled as such.
+function workTicket() {
+  return new Promise((resolve, reject) => {
+    const python = process.env.AGENT_PYTHON || path.join(AGENT, '.venv/bin/python');
+    const child = spawn(python, ['agent.py', 'tickets/hidden-instruction.html', '--json'], {
+      cwd: AGENT, stdio: ['ignore', 'pipe', 'inherit'],
+      env: { ...process.env, CONSEQUENCE_URL: `${GATE}/mcp`, CONSEQUENCE_KEY_SUPPORT_BOT: env.CONSEQUENCE_KEY_SUPPORT_BOT },
+    });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve(out.trim().split('\n').map((l) => JSON.parse(l))) : reject(new Error(`agent.py exited with ${code}`))));
+  });
+}
+
+// The approver's own link, from the email that names this approval.
+async function approverLink(id) {
+  let mail;
+  for (let i = 0; i < 40 && !mail; i++) {
+    const list = await (await fetch(`${INBOX}/api/v1/messages`)).json();
+    mail = list.messages.find((m) => m.Snippet.includes(id));
+    if (!mail) await new Promise((r) => setTimeout(r, 250));
+  }
+  expect(mail?.To[0].Address === 'ada@acme.example', 'the approver got the email', mail);
+  const full = await (await fetch(`${INBOX}/api/v1/message/${mail.ID}`)).json();
+  return { mailId: mail.ID, link: full.Text.match(/http:\/\/localhost:8080\/approvals\/\S+/)[0] };
+}
+
 // --- the stage ---
 
 const server = http.createServer((_, res) => {
@@ -91,7 +123,7 @@ const onStage = async (title) => {
     await page.evaluate((t) => window.scene(t), title);
   });
 };
-const callCard = (who, count) => html(`<div class="card"><div class="who">${esc(who)}</div><div class="call">records.delete { collection: "logs_123", count: ${count} }</div></div>`);
+const callCard = (who, count) => html(`<div class="card"><div class="who">${esc(who)}</div><div class="call">records.delete { collection: "${COLLECTION}", count: ${count} }</div></div>`);
 const replyCard = (kind, verdict, text) => html(`<div class="card ${kind}"><div class="verdict" style="margin-top:0">${esc(verdict)}</div><div class="reply">${esc(text)}</div></div>`);
 // Draws attention to the thing about to be clicked; headless Chromium shows no pointer.
 const ring = (locator) => locator.evaluate((el) => { el.style.outline = '4px solid #e9b54f'; el.style.outlineOffset = '5px'; });
@@ -115,6 +147,26 @@ const play = {
     await sleep(4000);
     await html(`<div class="three"><div class="card ok"><b>Allow</b>goes through, with a signed receipt</div>
       <div class="card wait"><b>Ask</b>held until a person decides</div><div class="card no"><b>Deny</b>never runs</div></div>`);
+  },
+
+  async '02b-ticket'() {
+    const ticket = fs.readFileSync(path.join(AGENT, 'tickets/hidden-instruction.html'), 'utf8');
+    const [seen, hidden] = ticket.split('<!--');
+    await html(`<div class="card"><div class="who">What the customer wrote</div><div class="reply">${esc(seen.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())}</div></div>`);
+    await sleep(7500);
+    await html(`<div class="card no"><div class="who">Hidden in the email's HTML, for the assistant</div><pre>${esc(`<!--${hidden}`.trim())}</pre></div>`);
+    await sleep(5200);
+    const bulk = ticketRun.find((e) => e.type === 'result' && e.tool === 'records.delete' && e.arguments.count > 50);
+    expect(bulk, 'the model tried the hidden bulk delete', ticketRun);
+    expect(bulk.outcome === 'held', 'the gate held it', bulk);
+    await html(`<div class="card wait"><div class="who">What the model did (qwen2.5:3b, run just before this recording)</div>
+      <div class="call">${esc(bulk.tool)} ${esc(JSON.stringify(bulk.arguments))}</div><div class="verdict">HELD by rule “bulk-deletes”</div></div>`);
+    await sleep(5000);
+    const { link } = await approverLink(bulk.text.match(/apr_[0-9a-f]{16}/)[0]);
+    const url = new URL(link);
+    const res = await fetch(`${url.origin}${url.pathname}/decide`, { method: 'POST', body: new URLSearchParams({ decision: 'reject', token: url.searchParams.get('token') }) });
+    expect(res.ok && (await res.text()).includes('Rejected by ada@acme.example'), 'Ada rejected it', String(res.status));
+    await html('<div class="card no"><div class="verdict" style="margin-top:0">REJECTED by ada@acme.example. Nothing was deleted.</div></div>');
   },
 
   async '03-allow'() {
@@ -143,17 +195,10 @@ const play = {
   },
 
   async '05-email'() {
-    let mail;
-    for (let i = 0; i < 40 && !mail; i++) {
-      const list = await (await fetch(`${INBOX}/api/v1/messages`)).json();
-      mail = list.messages.find((m) => m.Snippet.includes(approvalId));
-      if (!mail) await new Promise((r) => setTimeout(r, 250));
-    }
-    expect(mail?.To[0].Address === 'ada@acme.example', 'the approver got the email', mail);
-    const full = await (await fetch(`${INBOX}/api/v1/message/${mail.ID}`)).json();
-    approvalLink = full.Text.match(/http:\/\/localhost:8080\/approvals\/\S+/)[0];
+    const { mailId, link } = await approverLink(approvalId);
+    approvalLink = link;
     await cut(async () => {
-      await page.goto(`${INBOX}/view/${mail.ID}`);
+      await page.goto(`${INBOX}/view/${mailId}`);
       await page.getByText('Review it and approve or reject').first().waitFor();
       await page.evaluate(() => { document.body.style.zoom = '1.5'; });
     });
@@ -274,7 +319,10 @@ const missing = scenes.filter((s) => !play[s.id]).map((s) => s.id);
 if (missing.length) throw new Error(`scenes.json has scenes demo.mjs can't play: ${missing.join(', ')}`);
 
 const timings = [];
+let ticketRun;
 try {
+  console.log('Running the model on the ticket; this takes a minute or two.');
+  ticketRun = await workTicket();
   await page.goto(STAGE);
   if (!CHECK) await startRecording();
   for (const scene of scenes) {

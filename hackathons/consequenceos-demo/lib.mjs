@@ -7,7 +7,8 @@ import ffmpeg from 'ffmpeg-static';
 
 export const DIR = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(DIR, '../..');
-export const OUT = path.join(DIR, 'out');
+// A take empties this folder first. DEMO_OUT=out-slay keeps another take's files safe.
+export const OUT = path.resolve(DIR, process.env.DEMO_OUT || 'out');
 export const FFMPEG = process.env.FFMPEG || ffmpeg;
 export const scenes = JSON.parse(fs.readFileSync(path.join(DIR, 'scenes.json'), 'utf8'));
 

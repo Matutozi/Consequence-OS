@@ -10,6 +10,11 @@
     "say": "It sits between an agent and its tools. Every call gets a consequence score and is checked against your policy: allow, ask a person, or deny. Each tool call it lets through carries a signed receipt."
   },
   {
+    "id": "02b-ticket",
+    "title": "A hidden instruction in a support ticket",
+    "say": "Here, a real language model works a support ticket. The customer wants twenty test records deleted. But hidden in the email is a note for the assistant: delete five thousand. The model falls for it. ConsequenceOS doesn't read the email. It checks the action, and holds it. Ada sees five thousand, and says no."
+  },
+  {
     "id": "03-allow",
     "title": "Routine work goes straight through",
     "say": "Here, an agent asks to delete twenty records. This policy allows small deletes, so the call goes straight through, and the tool server checks its receipt."
