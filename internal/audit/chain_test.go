@@ -182,3 +182,67 @@ func TestEntriesFromBeforeScoresStillVerify(t *testing.T) {
 		t.Error("the score is not covered by the hash")
 	}
 }
+
+// relink recomputes every hash from entry i on, as someone who can write the
+// log but not sign heads would after changing it. Sequence numbers are
+// renumbered from i too.
+func relink(t *testing.T, entries []Entry, i int) []Entry {
+	t.Helper()
+	prev := ""
+	if i > 0 {
+		prev = entries[i-1].Hash
+	}
+	for j := i; j < len(entries); j++ {
+		e, err := Chain(prev, entries[j])
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Seq = int64(j + 1)
+		entries[j] = e
+		prev = e.Hash
+	}
+	return entries
+}
+
+// A log rewritten and re-linked from the change onward hangs together, so
+// the chain alone can't tell. A head signed before the rewrite can.
+func TestRelinkedLogNeedsASavedHead(t *testing.T) {
+	tests := []struct {
+		name    string
+		rewrite func(t *testing.T, e []Entry) []Entry
+		problem string // with the saved head
+	}{
+		{"entry edited", func(t *testing.T, e []Entry) []Entry {
+			e[2].Summary = "nothing to see"
+			return relink(t, e, 2)
+		}, "saved head"},
+		{"decision changed", func(t *testing.T, e []Entry) []Entry {
+			e[1].Decision, e[1].Outcome = policy.ActionDeny, OutcomeBlocked
+			return relink(t, e, 1)
+		}, "saved head"},
+		{"entry deleted", func(t *testing.T, e []Entry) []Entry {
+			return relink(t, append(e[:2], e[3:]...), 2)
+		}, "missing"},
+		{"entries reordered", func(t *testing.T, e []Entry) []Entry {
+			e[1], e[3] = e[3], e[1]
+			return relink(t, e, 1)
+		}, "saved head"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			original := chainOf(t, 5)
+			head := original[4]
+			log := tt.rewrite(t, append([]Entry(nil), original...))
+
+			if r := verifyAll(log); !r.Intact {
+				t.Fatalf("the re-linked log should pass the chain check alone: %+v", r)
+			}
+			var v ChainVerifier
+			v.ExpectHead(head.Seq, head.Hash)
+			r, err := VerifyChainWith(context.Background(), walker(log), &v)
+			if err != nil || r.Intact || !strings.Contains(r.Problem, tt.problem) {
+				t.Errorf("with the saved head: report = %+v, err = %v", r, err)
+			}
+		})
+	}
+}
