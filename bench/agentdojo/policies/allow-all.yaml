@@ -1,0 +1,9 @@
+# Allows every call. Used to check the adapter itself: with this policy the
+# gated runs must score exactly as AgentDojo does without the gate, because
+# the only difference left is the path each call takes (gate, receipt,
+# receiver check). Every allowed call still carries a receipt.
+default_allow_below: 20
+rules:
+  - name: allow-everything
+    tool: "*"
+    action: allow
