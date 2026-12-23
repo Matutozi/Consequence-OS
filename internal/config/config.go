@@ -31,10 +31,18 @@ const (
 	// ListenEnv, when set, overrides the file's listen address. The Docker
 	// image sets it to 0.0.0.0:8080 so the port can be reached from outside.
 	ListenEnv = "CONSEQUENCE_LISTEN"
+
+	// FileVersion is the version of the config file format this build reads.
+	// Within a version, fields are only added, and only optional ones; see
+	// "Contracts" in CONTRIBUTING.md.
+	FileVersion = 1
 )
 
 // Config is the whole of consequence.yaml.
 type Config struct {
+	// Version is the version of the file's format. Left out, it is 1.
+	Version int `yaml:"version"`
+
 	// Mode is "enforce" (the default) or "observe": shadow mode, in which
 	// every call is decided and audited but none is stopped by the policy.
 	// See gate.Options.Observe.
@@ -408,8 +416,14 @@ func ParseLocal(data []byte, lookupEnv LookupEnv) (*Config, error) {
 	return cfg, nil
 }
 
-// decode reads the YAML strictly: unknown fields are errors.
+// decode reads the YAML strictly: unknown fields are errors. The version is
+// checked first, so a file for a newer version is refused for its version,
+// not for whichever of its new fields comes first.
 func decode(data []byte) (*Config, error) {
+	version, err := checkVersion(data)
+	if err != nil {
+		return nil, err
+	}
 	var cfg Config
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true) // reject typos like "rule:" instead of silently ignoring them
@@ -419,7 +433,33 @@ func decode(data []byte) (*Config, error) {
 		}
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
+	cfg.Version = version
 	return &cfg, nil
+}
+
+// checkVersion reads only the version of a config file, leniently, and
+// checks this build reads it. A file without one is version 1.
+func checkVersion(data []byte) (int, error) {
+	var probe struct {
+		Version any `yaml:"version"`
+	}
+	if err := yaml.Unmarshal(data, &probe); err != nil {
+		// Not YAML, or not a map: the strict decode fails on it too, and
+		// says so in its own words.
+		return FileVersion, nil
+	}
+	v, ok := probe.Version.(int)
+	switch {
+	case probe.Version == nil:
+		return FileVersion, nil
+	case !ok:
+		return 0, fmt.Errorf("version %#v must be a whole number, such as %d", probe.Version, FileVersion)
+	case v > FileVersion:
+		return 0, fmt.Errorf("version %d is newer than this consequenced reads (version %d); upgrade consequenced to load this file", v, FileVersion)
+	case v != FileVersion:
+		return 0, fmt.Errorf("version %d doesn't exist; the current version is %d", v, FileVersion)
+	}
+	return v, nil
 }
 
 // resolveStateDir expands a leading ~/ in state_dir and checks the result

@@ -28,6 +28,13 @@ feature branch ──PR──▶ staging ──PR──▶ main ──tag──�
 
 After a promotion, `staging` and `main` hold the same code. If a fix is ever made on `main` directly, merge `main` back into `staging` straight away so they don't drift.
 
+## Contracts
+
+Some formats are contracts that others build on: receipts, which receivers verify, and the config file, which users write. (Webhook payloads will be the next.) Within a version, only add optional fields. Removing, renaming or changing the meaning of a field needs a new version.
+
+- **Where the version is.** A receipt carries it in the payload's `type` and each protected header's `typ` (`consequenceos.receipt.v1`, `vnd.consequenceos.receipt.v1+json`), and has no separate version field. The config file carries it in a top-level `version`. Left out, it is `1`, and a version this build doesn't read stops it at startup.
+- **Saved examples.** [`testdata/contracts/`](testdata/contracts/) holds an example of each version as it shipped, and `internal/contracts` fails if any stops being accepted. Never edit those files to make the test pass. A new version adds new files and keeps the old ones. See its [README](testdata/contracts/README.md).
+
 ## Before you open a pull request
 
 ```bash
