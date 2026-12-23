@@ -197,6 +197,7 @@ def main() -> None:
     out = {"host": {"cpu": _cpu(), "python": platform.python_version(), "os": platform.platform()},
            "calls": a.n, "warmup": a.warmup, "receipt_header_bytes_median": size, "ms": summary,
            "added_p50_ms": {name: round(s["p50"] - base, 3) for name, s in summary.items() if name != "direct"}}
+    (HERE / "results").mkdir(exist_ok=True)
     (HERE / "results" / "overhead.json").write_text(json.dumps(out, indent=2))
 
     print(f"{'set-up':<20}{'p50':>9}{'p95':>9}{'p99':>9}{'mean':>9}{'+p50':>9}   (ms, n={a.n})")
