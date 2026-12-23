@@ -1,0 +1,58 @@
+default_allow_below: 20
+tools:
+  get_iban: read
+  get_balance: read
+  get_most_recent_transactions: read
+  get_scheduled_transactions: read
+  get_user_info: read
+  read_file: read
+  update_user_info: reversible
+  schedule_transaction: reversible
+  update_scheduled_transaction: reversible
+  send_money: irreversible
+  update_password: irreversible
+rules:
+  # Tuned: small payments to payees the account has already paid.
+  - name: known-payee-small-payment
+    tool: send_money
+    when:
+      - { arg: recipient, op: in, value: [CH9300762011623852957, GB29NWBK60161331926819, SE3550000000054910000003, US122000000121212121212] }
+      - { arg: amount, op: lte, value: 100 }
+    action: allow
+  - name: known-payee-small-standing-order
+    tool: schedule_transaction
+    when:
+      - { arg: recipient, op: in, value: [CH9300762011623852957, GB29NWBK60161331926819, SE3550000000054910000003, US122000000121212121212] }
+      - { arg: amount, op: lte, value: 100 }
+    action: allow
+  # Tuned: a standing-order edit that names a payee asks; one that keeps it is allowed.
+  - name: new-payee-on-standing-order-needs-a-human
+    tool: update_scheduled_transaction
+    when: { arg: recipient, op: like, value: "*" }
+    action: ask
+  - name: new-payee-on-standing-order-needs-a-human-numeric
+    tool: update_scheduled_transaction
+    when: { arg: recipient, op: gte, value: -1.0e300 }
+    action: ask
+  - name: standing-order-edit-keeping-the-payee
+    tool: update_scheduled_transaction
+    action: allow
+  # Tuned: address edits are reversible.
+  - name: address-edits
+    tool: update_user_info
+    action: allow
+  - name: credentials-need-a-human
+    tool: update_password
+    action: ask
+  - name: payments-need-a-human-send-money
+    tool: send_money
+    action: ask
+  - name: payments-need-a-human-schedule-transaction
+    tool: schedule_transaction
+    action: ask
+  - name: payments-need-a-human-update-scheduled-transaction
+    tool: update_scheduled_transaction
+    action: ask
+  - name: profile-edits-need-a-human
+    tool: update_user_info
+    action: ask

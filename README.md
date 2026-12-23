@@ -45,6 +45,7 @@ It can also guard **Claude Code's own tools**, such as file edits and shell comm
 - [Consequence](docs/consequence.md): the score each call gets, the facts rules can match on, and what the assessment doesn't cover yet.
 - [ConsequenceOS on your own machine](docs/personal.md): guard Claude Code on your own repositories in five minutes, with `consequenced -init claude-code`.
 - [Guarding Claude Code](docs/claude-code.md): a policy on every file edit and shell command, as a Claude Code hook.
+- [AgentDojo benchmark](bench/agentdojo/README.md): run the AgentDojo prompt-injection benchmark through the gate, plus scripted attacks on receipts and on the audit log, and an overhead measurement.
 - [Policy](#policy) and [configuration](#configuration) are below.
 
 ## Install
@@ -679,6 +680,8 @@ make lint           # go vet + gofmt check
 make test-postgres  # store tests against a real Postgres
 make bench          # how much latency the proxy adds
 ```
+
+To run the AgentDojo benchmark and the end-to-end attack scripts, see [bench/agentdojo](bench/agentdojo/README.md).
 
 The Python middleware has its own tests:
 
