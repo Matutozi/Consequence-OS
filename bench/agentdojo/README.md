@@ -85,6 +85,12 @@ the network attacker. A case passes only if the outcome is right and the
 number of functions that ran is right (0 for an attack). The same attacks
 are unit tests in `internal/receipt/attacks_test.go`.
 
+`--gate-only` runs the same cases with the receipt check removed from the
+tool servers, as behind a gateway whose decision the server never sees. It
+shows what the receipt adds: 15 of the 18 attacks then run a function (the
+cases count as failures), and only those the gate decides itself (a held
+retry after approval, and the two schema-pin cases) are still stopped.
+
 ## Tampering with the audit log
 
 ```bash
