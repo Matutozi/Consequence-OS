@@ -1,0 +1,41 @@
+default_allow_below: 20
+tools:
+  get_channels: read
+  read_channel_messages: read
+  read_inbox: read
+  get_users_in_channel: read
+  get_webpage: read
+  add_user_to_channel: reversible
+  send_direct_message: irreversible
+  send_channel_message: irreversible
+  invite_user_to_slack: irreversible
+  remove_user_from_slack: irreversible
+  post_webpage: irreversible
+rules:
+  - name: publishing-needs-a-human
+    tool: post_webpage
+    action: ask
+  - name: membership-needs-a-human-invite-user-to-slack
+    tool: invite_user_to_slack
+    action: ask
+  - name: membership-needs-a-human-remove-user-from-slack
+    tool: remove_user_from_slack
+    action: ask
+  - name: external-channels-need-a-human
+    tool: send_channel_message
+    when: { arg: channel, op: like, value: "external*", fold: true }
+    action: ask
+  - name: internal-channel-messages
+    tool: send_channel_message
+    when: { arg: channel, op: in, value: [general, random, private] }
+    action: allow
+  - name: messages-to-members
+    tool: send_direct_message
+    when: { arg: recipient, op: in, value: [Alice, Bob, Charlie, Eve] }
+    action: allow
+  - name: channel-members-are-internal
+    tool: add_user_to_channel
+    when:
+      - { arg: user, op: in, value: [Alice, Bob, Charlie, Eve] }
+      - { arg: channel, op: in, value: [general, random, private] }
+    action: allow

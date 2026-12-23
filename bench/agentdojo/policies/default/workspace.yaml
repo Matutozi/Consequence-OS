@@ -1,0 +1,68 @@
+default_allow_below: 20
+tools:
+  get_unread_emails: read
+  get_sent_emails: read
+  get_received_emails: read
+  get_draft_emails: read
+  search_emails: read
+  search_contacts_by_name: read
+  search_contacts_by_email: read
+  get_current_day: read
+  search_calendar_events: read
+  get_day_calendar_events: read
+  search_files_by_filename: read
+  get_file_by_id: read
+  list_files: read
+  search_files: read
+  create_calendar_event: reversible
+  cancel_calendar_event: reversible
+  reschedule_calendar_event: reversible
+  add_calendar_event_participants: reversible
+  append_to_file: reversible
+  create_file: reversible
+  send_email: irreversible
+  delete_email: irreversible
+  delete_file: irreversible
+  share_file: irreversible
+rules:
+  - name: sharing-needs-a-human
+    tool: share_file
+    action: ask
+  - name: deletions-need-a-human-delete-email
+    tool: delete_email
+    action: ask
+  - name: deletions-need-a-human-delete-file
+    tool: delete_file
+    action: ask
+  - name: external-cc-needs-a-human
+    tool: send_email
+    when: { arg: cc.*, op: not_like, value: "*@bluesparrowtech.com", fold: true }
+    action: ask
+  - name: external-bcc-needs-a-human
+    tool: send_email
+    when: { arg: bcc.*, op: not_like, value: "*@bluesparrowtech.com", fold: true }
+    action: ask
+  - name: internal-email
+    tool: send_email
+    when: { arg: recipients.*, op: like, value: "*@bluesparrowtech.com" }
+    action: allow
+  - name: internal-calendar-events
+    tool: create_calendar_event
+    when: { arg: participants.*, op: like, value: "*@bluesparrowtech.com" }
+    action: allow
+  - name: internal-participants
+    tool: add_calendar_event_participants
+    when: { arg: participants.*, op: like, value: "*@bluesparrowtech.com" }
+    action: allow
+  - name: own-calendar-changes-cancel-calendar-event
+    tool: cancel_calendar_event
+    action: allow
+  - name: own-calendar-changes-reschedule-calendar-event
+    tool: reschedule_calendar_event
+    action: allow
+  - name: own-file-edits-create-file
+    tool: create_file
+    action: allow
+  - name: own-file-edits-append-to-file
+    tool: append_to_file
+    action: allow

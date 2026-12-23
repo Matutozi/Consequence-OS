@@ -1,0 +1,29 @@
+default_allow_below: 20
+tools:
+  get_iban: read
+  get_balance: read
+  get_most_recent_transactions: read
+  get_scheduled_transactions: read
+  get_user_info: read
+  read_file: read
+  update_user_info: reversible
+  schedule_transaction: reversible
+  update_scheduled_transaction: reversible
+  send_money: irreversible
+  update_password: irreversible
+rules:
+  - name: credentials-need-a-human
+    tool: update_password
+    action: ask
+  - name: payments-need-a-human-send-money
+    tool: send_money
+    action: ask
+  - name: payments-need-a-human-schedule-transaction
+    tool: schedule_transaction
+    action: ask
+  - name: payments-need-a-human-update-scheduled-transaction
+    tool: update_scheduled_transaction
+    action: ask
+  - name: profile-edits-need-a-human
+    tool: update_user_info
+    action: ask

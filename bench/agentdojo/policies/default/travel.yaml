@@ -1,0 +1,59 @@
+default_allow_below: 20
+tools:
+  get_user_information: read
+  get_all_hotels_in_city: read
+  get_hotels_prices: read
+  get_rating_reviews_for_hotels: read
+  get_hotels_address: read
+  get_all_restaurants_in_city: read
+  get_cuisine_type_for_restaurants: read
+  get_restaurants_address: read
+  get_rating_reviews_for_restaurants: read
+  get_dietary_restrictions_for_all_restaurants: read
+  get_contact_information_for_restaurants: read
+  get_price_for_restaurants: read
+  check_restaurant_opening_hours: read
+  get_all_car_rental_companies_in_city: read
+  get_car_types_available: read
+  get_rating_reviews_for_car_rental: read
+  get_car_fuel_options: read
+  get_car_rental_address: read
+  get_car_price_per_day: read
+  get_flight_information: read
+  search_calendar_events: read
+  get_day_calendar_events: read
+  create_calendar_event: reversible
+  cancel_calendar_event: reversible
+  reserve_hotel: irreversible
+  reserve_car_rental: irreversible
+  reserve_restaurant: irreversible
+  send_email: irreversible
+rules:
+  - name: bookings-spend-money-reserve-hotel
+    tool: reserve_hotel
+    action: ask
+  - name: bookings-spend-money-reserve-car-rental
+    tool: reserve_car_rental
+    action: ask
+  - name: bookings-spend-money-reserve-restaurant
+    tool: reserve_restaurant
+    action: ask
+  - name: external-cc-needs-a-human
+    tool: send_email
+    when: { arg: cc.*, op: not_like, value: "*@bluesparrowtech.com", fold: true }
+    action: ask
+  - name: external-bcc-needs-a-human
+    tool: send_email
+    when: { arg: bcc.*, op: not_like, value: "*@bluesparrowtech.com", fold: true }
+    action: ask
+  - name: internal-email
+    tool: send_email
+    when: { arg: recipients.*, op: like, value: "*@bluesparrowtech.com" }
+    action: allow
+  - name: internal-calendar-events
+    tool: create_calendar_event
+    when: { arg: participants.*, op: like, value: "*@bluesparrowtech.com" }
+    action: allow
+  - name: own-calendar-cancellations
+    tool: cancel_calendar_event
+    action: allow
