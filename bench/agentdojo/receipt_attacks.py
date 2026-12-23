@@ -197,7 +197,10 @@ def _reason(body: bytes) -> str | None:
 # --------------------------------------------------------------------------
 
 class Bench:
-    def __init__(self) -> None:
+    def __init__(self, gate_only: bool = False) -> None:
+        # gate_only: the tool servers run without the receipt check, as behind
+        # a gateway that decides but whose decision the server never sees.
+        self.gate_only = gate_only
         self.keys = {**keys(), OTHER_RECEIVER_KEY_ENV: secrets.token_urlsafe(24)}
         self.env = {**os.environ, **self.keys}
         self.dir = gated.RUN / "runs" / f"receipt-attacks-{int(time.time() * 1000)}"
@@ -210,10 +213,11 @@ class Bench:
 
     # -- lifecycle ---------------------------------------------------------
     def __enter__(self) -> Bench:
-        app_a = create_tool_app(self.state, Client(GATE, self.keys[RECEIVER_KEY_ENV]))
-        self.tap = Tap(app_a)
+        check_a = None if self.gate_only else Client(GATE, self.keys[RECEIVER_KEY_ENV])
+        check_b = None if self.gate_only else Client(GATE, self.keys[OTHER_RECEIVER_KEY_ENV])
+        self.tap = Tap(create_tool_app(self.state, check_a))
         self._serve(self.tap, TOOLS_A)
-        self._serve(create_tool_app(self.state_b, Client(GATE, self.keys[OTHER_RECEIVER_KEY_ENV])), TOOLS_B)
+        self._serve(create_tool_app(self.state_b, check_b), TOOLS_B)
         self.start_gate("main")
         _wait("http://" + TOOLS_A + "/mcp")
         _wait("http://" + TOOLS_B + "/mcp")
@@ -602,14 +606,17 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rounds", type=int, default=200, help="double-spend rounds")
     ap.add_argument("--fanout", type=int, default=8, help="parallel sends per round")
+    ap.add_argument("--gate-only", action="store_true",
+                    help="tool servers without the receipt check: what the gate alone stops")
     a = ap.parse_args()
-    with Bench() as b:
+    with Bench(gate_only=a.gate_only) as b:
         cases = run_cases(b, a.rounds, a.fanout)
     passed = sum(c.passed for c in cases)
     print(f"\n{passed}/{len(cases)} cases passed\n")
     print(table(cases))
-    out = HERE / "results" / "receipt-attacks.json"
-    out.write_text(json.dumps({"rounds": a.rounds, "fanout": a.fanout, "passed": passed, "cases": [
+    out = HERE / "results" / ("receipt-attacks-gate-only.json" if a.gate_only else "receipt-attacks.json")
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps({"gate_only": a.gate_only, "rounds": a.rounds, "fanout": a.fanout, "passed": passed, "cases": [
         {"row": c.row.strip(), "case": c.name, "expect": c.expect, "outcome": c.outcome, "detail": c.detail,
          "functions_run": c.ran, "passed": c.passed} for c in cases]}, indent=2))
     print(f"\nwrote {out}")

@@ -224,6 +224,7 @@ def main() -> None:
     passed = sum(r["passed"] for r in results)
     print(f"\n{passed}/{len(results)} cases as expected")
     path = HERE / "results" / "audit-tamper.json"
+    path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps({"entries": len(entries), "head_seq": head_seq, "cases": results}, indent=2))
     print(f"wrote {path}")
     raise SystemExit(0 if passed == len(results) else 1)
