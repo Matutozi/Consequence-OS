@@ -119,7 +119,7 @@ func printReport(ctx context.Context, out io.Writer, cfg *config.Config, since t
 		fmt.Fprintln(out, "Observe mode: calls the policy would have stopped went ahead, and show as \"would have been ...\".")
 	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', tabwriter.AlignRight)
-	for _, o := range append(callOutcomes, audit.OutcomeApproved, audit.OutcomeDeclined, audit.OutcomeExpired) {
+	for _, o := range append(callOutcomes, audit.OutcomeSucceeded, audit.OutcomeNotDone, audit.OutcomeUnknown, audit.OutcomeApproved, audit.OutcomeDeclined, audit.OutcomeExpired) {
 		if counts[o] > 0 {
 			fmt.Fprintf(tw, "  %s\t%d\t\n", o, counts[o])
 		}

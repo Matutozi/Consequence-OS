@@ -72,6 +72,19 @@ The check compares the arguments ConsequenceOS approved with the ones in the req
 
 A receipt proves that ConsequenceOS approved these exact arguments. It can't prove the arguments are true. If the policy relies on an argument that describes something your service owns, look it up before acting. For example, if a rule allows deleting up to 50 records and the agent sends `{"collection": "logs_123", "count": 30}`, check that the delete really touches 30 records. Otherwise an agent could understate the count to get past the policy.
 
+## 5. Make retries safe
+
+A receipt works once, but that doesn't make an action happen once. If your service acts and its reply is lost, the agent sees a failure and asks again. A person approves again, a new receipt is issued, and your service acts a second time.
+
+So for an action that must not be repeated, take an ID for it as an argument, and act on each ID once:
+
+- **The ID comes from your own records,** such as the ID of the refund. The agent must not make one up, since a new ID on a retry would act again.
+- **Refuse calls without it.**
+- **Pass it on** as the idempotency key if you call a payment provider or another API that takes one. Remember IDs for longer than anyone might retry.
+- **Don't use the receipt ID or approval ID.** Both are new for each approval.
+
+`refund_order` in [cmd/mockmcp/refund.go](../cmd/mockmcp/refund.go) is an example. Run `mockmcp` with `-lose-first-reply` to see a refund whose reply is lost. [The experiment behind this](experiments/refund-outcomes/README.md) shows it with and without the ID.
+
 ## Offline checks
 
 The Go package can also check a receipt without contacting ConsequenceOS. It needs the public keys from `/.well-known/consequence-keys`, and the ID that ConsequenceOS's `upstream_receiver` names your service by. Without `Audience`, v1 receipts are refused. It checks signatures, expiry, the tool and the arguments, but it **can't enforce single use**, so keep your own record of used receipt IDs if you rely on it.

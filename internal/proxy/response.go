@@ -48,6 +48,8 @@ func (p *Proxy) checkResponse(resp *http.Response) error {
 	// After the redactor, so the token can't end up in a pin or the audit log.
 	ctx := resp.Request.Context()
 	fw, ok := ctx.Value(forwardedKey{}).(forwarded)
+	at, _ := ctx.Value(attemptKey{}).(*attempt) // set for tool calls; see outcome.go
+	at.refused(resp)
 	if !ok || resp.StatusCode != http.StatusOK {
 		return nil // nothing of ours, or an HTTP error, which carries no MCP messages
 	}
@@ -67,6 +69,7 @@ func (p *Proxy) checkResponse(resp *http.Response) error {
 	check := p.serverCheck(fw.agent)
 	methodOf := func(json.RawMessage) string { return fw.method }
 	filter := func(msg []byte) ([]byte, bool, error) {
+		at.answered(msg)
 		if isListing {
 			var err error
 			if msg, err = filterListing(ctx, p.tools, l.by, msg); err != nil {

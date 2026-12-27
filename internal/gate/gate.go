@@ -335,10 +335,11 @@ func (g *Gate) ask(ctx context.Context, req Request, res *Result) error {
 	switch check.State {
 	case approval.StateApproved:
 		res.Verdict, res.ApprovedBy = Allowed, check.Approval.DecidedBy
+		res.Entry.Detail = g.follows(ctx, check.Approval)
 	case approval.StateRejected:
 		res.finish(ctx, Declined, audit.OutcomeDeclined, "")
 	default: // StatePending
-		res.finish(ctx, Held, audit.OutcomeHeld, "")
+		res.finish(ctx, Held, audit.OutcomeHeld, g.follows(ctx, check.Approval))
 	}
 	return nil
 }

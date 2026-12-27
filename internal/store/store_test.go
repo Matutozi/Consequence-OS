@@ -85,7 +85,7 @@ func TestAudit(t *testing.T) {
 	forEachStore(t, func(t *testing.T, st Store) {
 		ctx := context.Background()
 		seed := []audit.Entry{
-			{Time: at, AgentID: "bot-a", OwnerID: "o", Tool: "records.delete", Decision: policy.ActionAllow, Outcome: audit.OutcomeForwarded, ReceiptID: "rcpt_1", Score: 80},
+			{Time: at, AgentID: "bot-a", OwnerID: "o", Tool: "records.delete", Decision: policy.ActionAllow, Outcome: audit.OutcomeForwarded, ReceiptID: "rcpt_1", Score: 80, ParamsHash: "sha256:one"},
 			{Time: at.Add(1 * time.Minute), AgentID: "bot-a", OwnerID: "o", Tool: "records.delete", Decision: policy.ActionAsk, Outcome: audit.OutcomeHeld, ApprovalID: "apr_1"},
 			{Time: at.Add(2 * time.Minute), AgentID: "bot-b", OwnerID: "o", Tool: "db.delete_users", Decision: policy.ActionDeny, Outcome: audit.OutcomeBlocked},
 			{Time: at.Add(3 * time.Minute), AgentID: "bot-b", OwnerID: "o", Tool: "notes.read", Decision: policy.ActionAllow, Outcome: audit.OutcomeForwarded},
@@ -111,6 +111,7 @@ func TestAudit(t *testing.T) {
 			{"by decision", audit.Filter{Decision: policy.ActionAllow}, []string{"notes.read", "records.delete"}},
 			{"since is inclusive", audit.Filter{Since: at.Add(2 * time.Minute)}, []string{"notes.read", "db.delete_users"}},
 			{"until is exclusive", audit.Filter{Until: at.Add(1 * time.Minute)}, []string{"records.delete"}},
+			{"by arguments", audit.Filter{ParamsHash: "sha256:one"}, []string{"records.delete"}},
 			{"combined", audit.Filter{AgentID: "bot-a", Decision: policy.ActionAsk}, []string{"records.delete"}},
 			{"limit", audit.Filter{Limit: 1}, []string{"notes.read"}},
 			{"no match", audit.Filter{AgentID: "nobody"}, nil},
