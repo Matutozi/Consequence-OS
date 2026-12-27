@@ -27,6 +27,9 @@ rules:
     tool: "*"
     consequence: { arg: score, op: gte, value: 70 }
     action: ask
-  - name: support-deletes-contacts
+  - name: small-deletes            # more than 100, none, or not a list: asks
     tool: crm.delete_contacts
+    when:
+      - { arg: contact_ids, op: len_gte, value: 1 }
+      - { arg: contact_ids, op: len_lte, value: 100 }
     action: allow

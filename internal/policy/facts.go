@@ -46,6 +46,9 @@ func validateFact(c Condition) error {
 	if err := c.validate(); err != nil {
 		return err
 	}
+	if _, isLen := lengthOps[c.Op]; isLen {
+		return fmt.Errorf("consequence: op %q counts the items of a list argument, so it works only under when", c.Op)
+	}
 	if kind == numberFact {
 		if !c.comparesNumber() {
 			return fmt.Errorf("consequence: %s is a number, so the value must be one", c.Arg)
