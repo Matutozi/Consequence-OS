@@ -216,7 +216,11 @@ func emailBody(n Notice) string {
 	for _, row := range argRows(a.Arguments) {
 		fmt.Fprintf(&b, "    %s: %s\r\n", row.Name, row.Value)
 	}
-	fmt.Fprintf(&b, "\r\nPolicy rule: %s\r\nApproval ID: %s\r\n\r\n", a.Rule, a.ID)
+	b.WriteString("\r\n")
+	if a.Why != "" {
+		fmt.Fprintf(&b, "Why it asks: %s.\r\n", a.Why)
+	}
+	fmt.Fprintf(&b, "Policy rule: %s\r\nApproval ID: %s\r\n\r\n", a.Rule, a.ID)
 	fmt.Fprintf(&b, "Review it and approve or reject:\r\n%s\r\n\r\n", n.Link)
 	fmt.Fprintf(&b, "This link is for %s only: anyone who has it can decide as you. "+
 		"If you approve, the agent can make this exact call once within %s.\r\n", n.Approver, HumanDuration(n.Validity))

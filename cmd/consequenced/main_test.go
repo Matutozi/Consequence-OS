@@ -141,6 +141,7 @@ func TestRun(t *testing.T) {
 		{"genkeys", []string{"-genkeys"}, "CONSEQUENCE_SIGNING_KEY_MLDSA87=", ""},
 		{"small delete", []string{"-config", path, "-tool", "records.delete", "-args", `{"amount":20}`}, "action=allow rule=small-deletes", ""},
 		{"big delete", []string{"-config", path, "-tool", "records.delete", "-args", `{"amount":5000}`}, "action=ask rule=bulk-deletes", ""},
+		{"big delete says which size", []string{"-config", path, "-tool", "records.delete", "-args", `{"amount":5000}`}, "\n  why: amount is 5000, over the limit of 50 in rule \"small-deletes\"\n", ""},
 		{"read tool", []string{"-config", path, "-tool", "notes.read"}, "level=read action=allow rule=default score=0 reversibility=read source=config", ""},
 		{"tool shows why", []string{"-config", path, "-tool", "rockets.launch"}, "score=80 reversibility=none source=config\n  because: rockets.launch isn't in the tools map, so it counts as irreversible.", ""},
 		{"summary shows the default", []string{"-config", path, "-check"}, "when no rule matches: calls scoring under 20 are allowed, the rest ask", ""},

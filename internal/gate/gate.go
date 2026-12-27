@@ -248,7 +248,7 @@ func (g *Gate) Decide(ctx context.Context, req Request) (*Result, error) {
 	if toolChanged && decision.Action != policy.ActionDeny {
 		// The rules were written for the definition that was accepted,
 		// not this one, so even an allow asks.
-		decision.Action, decision.Rule = policy.ActionAsk, toolpin.RuleChanged
+		decision.Action, decision.Rule, decision.Why = policy.ActionAsk, toolpin.RuleChanged, ""
 	}
 	res.ToolChanged = toolChanged
 	entry.Tool = req.Name
@@ -318,7 +318,7 @@ func (g *Gate) ask(ctx context.Context, req Request, res *Result) error {
 	check, err := g.approvals.Check(ctx, approval.Request{
 		AgentID: e.AgentID, OwnerID: e.OwnerID, Tool: e.Tool, ParamsHash: e.ParamsHash,
 		Summary: e.Summary, Arguments: canonical, Level: e.Level, Rule: e.Rule,
-		Score: e.Score, Reasons: res.call.Consequence.Reasons,
+		Score: e.Score, Reasons: res.call.Consequence.Reasons, Why: res.Decision.Why,
 	})
 	if errors.Is(err, approval.ErrTooManyPending) {
 		// Refused, not held: holding it would email the approvers yet again.
