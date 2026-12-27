@@ -104,7 +104,7 @@ func TestApprovalFlow(t *testing.T) {
 	for _, e := range entries {
 		outcomes = append(outcomes, string(e.Outcome))
 	}
-	if got, want := strings.Join(outcomes, ","), "held,forwarded,approved,held,held,held"; got != want {
+	if got, want := strings.Join(outcomes, ","), "held,succeeded,forwarded,approved,held,held,held"; got != want {
 		t.Errorf("audit outcomes = %s, want %s", got, want)
 	}
 }

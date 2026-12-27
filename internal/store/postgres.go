@@ -273,6 +273,9 @@ func (p *Postgres) ListAudit(ctx context.Context, f audit.Filter) ([]audit.Entry
 	if f.Tool != "" {
 		add("tool = $%d", f.Tool)
 	}
+	if f.ParamsHash != "" {
+		add("params_hash = $%d", f.ParamsHash)
+	}
 	if f.Decision != "" {
 		add("decision = $%d", string(f.Decision))
 	}

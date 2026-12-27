@@ -31,7 +31,7 @@ func TestObserveModeOverHTTP(t *testing.T) {
 	if req.Header.Get(headerReceipt) != "" || strings.Contains(body, verify.MetaKey) {
 		t.Errorf("an observed call went with a receipt: header %q, body %s", req.Header.Get(headerReceipt), body)
 	}
-	e := f.auditEntries(t)[0]
+	e := f.auditEntries(t)[1] // the newest says what came of it
 	if e.Outcome != audit.OutcomeObserved || e.Rule != "no-prod-deletes" || e.Detail != "observe mode: would have been blocked" || e.ReceiptID != "" {
 		t.Errorf("audit entry: %+v", e)
 	}

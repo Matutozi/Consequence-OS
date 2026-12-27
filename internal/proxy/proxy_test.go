@@ -39,7 +39,7 @@ func (u *upstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	u.body = append(u.body, string(b))
 	u.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"from upstream"}],"isError":false}}`)
+	_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"from upstream"}],"isError":false}}`)
 }
 
 func (u *upstream) count() int {
@@ -323,11 +323,15 @@ func TestProxy(t *testing.T) {
 				}
 				return
 			}
-			if len(entries) != 1 {
-				t.Fatalf("got %d audit entries, want 1", len(entries))
+			want := 1
+			if tt.wantForwarded {
+				want = 2 // and what came of it; see outcome_test.go
 			}
-			if entries[0].Outcome != tt.wantOutcome {
-				t.Errorf("outcome = %q, want %q", entries[0].Outcome, tt.wantOutcome)
+			if len(entries) != want {
+				t.Fatalf("got %d audit entries, want %d", len(entries), want)
+			}
+			if first := entries[want-1]; first.Outcome != tt.wantOutcome {
+				t.Errorf("outcome = %q, want %q", first.Outcome, tt.wantOutcome)
 			}
 		})
 	}

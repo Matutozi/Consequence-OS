@@ -32,8 +32,8 @@ func TestRefundIDs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := NewServer(defaultTools(), slog.New(slog.DiscardHandler))
-			refund(t, srv, tt.first)
-			text, isError := refund(t, srv, tt.second)
+			callRefund(t, srv, tt.first)
+			text, isError := callRefund(t, srv, tt.second)
 			if isError != tt.wantErr || !strings.Contains(text, tt.wantRefunds) {
 				t.Errorf("second call: %q (error %v), want error %v and %q", text, isError, tt.wantErr, tt.wantRefunds)
 			}
@@ -41,7 +41,7 @@ func TestRefundIDs(t *testing.T) {
 	}
 }
 
-func refund(t *testing.T, srv http.Handler, args string) (text string, isError bool) {
+func callRefund(t *testing.T, srv http.Handler, args string) (text string, isError bool) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"refund_order","arguments":`+args+`}}`))
@@ -58,4 +58,17 @@ func refund(t *testing.T, srv http.Handler, args string) (text string, isError b
 		t.Fatalf("refund_order answered %s", raw)
 	}
 	return out.Result.Content[0].Text, out.Result.IsError
+}
+
+// A shop whose reply is lost: the tool can't say whether it refunded, and
+// a retry with the same refund_id finds that it did.
+func TestLostReply(t *testing.T) {
+	srv := NewServer([]tool{refundTool(&mockShop{loseFirstReply: true})}, slog.New(slog.DiscardHandler))
+	const args = `{"order_id":"1042","amount":8400,"currency":"USD","refund_id":"rf-1"}`
+	if text, isError := callRefund(t, srv, args); !isError || !strings.Contains(text, "may or may not") {
+		t.Errorf("first call: %q (error %v)", text, isError)
+	}
+	if text, isError := callRefund(t, srv, args); isError || !strings.Contains(text, "already made") || !strings.Contains(text, "so far: 1.") {
+		t.Errorf("retry: %q (error %v)", text, isError)
+	}
 }

@@ -41,6 +41,14 @@ const (
 	// and Detail how the call would have been stopped.
 	OutcomeObserved Outcome = "observed"
 
+	// What came of a tool call that was sent on: a second entry, written
+	// after the first (forwarded or observed) and naming the same receipt
+	// and approval. The first is never edited. A call with no second entry
+	// is one nobody knows the result of: treat it as OutcomeUnknown.
+	OutcomeSucceeded Outcome = "succeeded" // the tool reported success
+	OutcomeNotDone   Outcome = "not_done"  // it certainly didn't happen
+	OutcomeUnknown   Outcome = "unknown"   // it may or may not have happened
+
 	// OutcomeArchived: older entries were written to an archive file and
 	// deleted from the log. Detail names the file and the entries.
 	OutcomeArchived Outcome = "archived"
@@ -75,12 +83,14 @@ type Entry struct {
 
 // Filter selects entries. Zero values mean "any".
 type Filter struct {
-	AgentID  string
-	Tool     string
-	Decision policy.Action
-	Since    time.Time // inclusive
-	Until    time.Time // exclusive
-	Limit    int
+	AgentID string
+	Tool    string
+	// ParamsHash finds calls with exactly these arguments.
+	ParamsHash string
+	Decision   policy.Action
+	Since      time.Time // inclusive
+	Until      time.Time // exclusive
+	Limit      int
 }
 
 const (
@@ -94,6 +104,8 @@ func (f Filter) Matches(e Entry) bool {
 	case f.AgentID != "" && e.AgentID != f.AgentID:
 		return false
 	case f.Tool != "" && e.Tool != f.Tool:
+		return false
+	case f.ParamsHash != "" && e.ParamsHash != f.ParamsHash:
 		return false
 	case f.Decision != "" && e.Decision != f.Decision:
 		return false

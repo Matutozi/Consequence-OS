@@ -620,6 +620,54 @@ func TestStdioAndApprove(t *testing.T) {
 	}
 }
 
+// -approve warns when an earlier attempt at the call may have happened, as
+// the approval page does, and still lets the person approve.
+func TestApproveWarnsAboutAnEarlierAttempt(t *testing.T) {
+	mock := buildMock(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "local.yaml")
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(stdioPolicy, "STATE", filepath.Join(dir, "state"))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		stdin, stderr, openTerminal = os.Stdin, os.Stderr, func() (io.ReadWriteCloser, error) { return os.OpenFile("/dev/tty", os.O_RDWR, 0) }
+	})
+	const refund = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"refund_order","arguments":{"refund_id":"rf-1","order_id":"1042","amount":8400,"currency":"USD"}}}`
+	attempt := func() string {
+		t.Helper()
+		stdin, stderr = strings.NewReader(refund+"\n"), &bytes.Buffer{}
+		var out bytes.Buffer
+		if err := run(context.Background(), []string{"-config", path, "-stdio", "--", mock, "-stdio", "-lose-first-reply"}, &out); err != nil {
+			t.Fatalf("-stdio: %v\n%s", err, stderr)
+		}
+		return out.String()
+	}
+	approve := func(out string) (id, shown string) {
+		t.Helper()
+		id = regexp.MustCompile(`apr_[0-9a-f]+`).FindString(out)
+		if id == "" {
+			t.Fatalf("not held: %s", out)
+		}
+		openTerminal = func() (io.ReadWriteCloser, error) { return &fakeTerminal{Reader: strings.NewReader("yes\n")}, nil }
+		var shownOut bytes.Buffer
+		if err := run(context.Background(), []string{"-config", path, "-approve", id}, &shownOut); err != nil {
+			t.Fatal(err)
+		}
+		return id, shownOut.String()
+	}
+	first, shown := approve(attempt())
+	if strings.Contains(shown, "WARNING") {
+		t.Errorf("the first attempt warns: %s", shown)
+	}
+	if out := attempt(); !strings.Contains(out, "may or may not have been made") {
+		t.Fatalf("first attempt: %s", out)
+	}
+	_, shown = approve(attempt())
+	if !strings.Contains(shown, "may already have happened") || !strings.Contains(shown, first) || !strings.Contains(shown, "Approved") {
+		t.Errorf("the second approval doesn't warn about %s: %s", first, shown)
+	}
+}
+
 // A server that changes a tool under the same command line, the way
 // `npx -y some-server` does when a new version is published: -tools shows
 // it, its calls ask, and -accept-tool accepts it after asking.

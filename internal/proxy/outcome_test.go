@@ -16,6 +16,7 @@ import (
 
 	"github.com/matutozi/consequence-os/internal/approval"
 	"github.com/matutozi/consequence-os/internal/audit"
+	"github.com/matutozi/consequence-os/internal/gate"
 	"github.com/matutozi/consequence-os/internal/store"
 )
 
@@ -196,7 +197,12 @@ func TestOutcomeOfACall(t *testing.T) {
 // entry with the outcome, naming the same receipt, in an intact chain.
 func wantOutcome(t *testing.T, st store.Store, want string) {
 	t.Helper()
-	log := auditTrail(t, st)
+	var log []audit.Entry
+	for _, e := range auditTrail(t, st) {
+		if e.Tool == "records.delete" { // not what the server asked of the client during it
+			log = append(log, e)
+		}
+	}
 	if len(log) != 2 {
 		t.Fatalf("the log has %d entries, want the forwarded one and its outcome (%s): %+v", len(log), want, log)
 	}
@@ -299,7 +305,7 @@ func TestApprovalWarnsAboutAnEarlierAttempt(t *testing.T) {
 				if strings.Contains(page, "earlier attempt") {
 					t.Errorf("the page warns, though the first attempt %s", tt.name)
 				}
-			} else if !strings.Contains(page, tt.want) || !strings.Contains(page, firstID) || !strings.Contains(page, "may already have happened") {
+			} else if !strings.Contains(page, tt.want) || !strings.Contains(page, firstID) || !strings.Contains(page, "This may already have happened") {
 				t.Errorf("the page doesn't warn (%q, naming %s):\n%s", tt.want, firstID, page)
 			}
 
@@ -364,5 +370,21 @@ func TestStdioOutcomes(t *testing.T) {
 	if strings.Join(got, ", ") != want {
 		b, _ := json.Marshal(got)
 		t.Errorf("log = %s, want %s", b, want)
+	}
+}
+
+// Two calls in flight under one ID: an answer can't be matched to either.
+func TestStdioReusedRequestID(t *testing.T) {
+	st := store.NewMemory()
+	f := newFixture(t, st)
+	s := &stdio{opts: StdioOptions{Log: slog.New(slog.DiscardHandler)}}
+	s.opts.Open = func(context.Context) (*gate.Gate, *approval.Service, func(), error) {
+		return f.proxy.gate, f.approvals, func() {}, nil
+	}
+	calls := []audit.Entry{{Tool: "a"}, {Tool: "b"}}
+	s.settle(calls, func() (audit.Outcome, string, bool) { return audit.OutcomeSucceeded, "the tool reported success", true })
+	log := auditTrail(t, st)
+	if len(log) != 2 || log[0].Outcome != audit.OutcomeUnknown || log[1].Outcome != audit.OutcomeUnknown {
+		t.Errorf("log = %+v, want two unknown", log)
 	}
 }

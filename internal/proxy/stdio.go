@@ -91,7 +91,9 @@ func RunStdio(ctx context.Context, in io.Reader, out io.Writer, opts StdioOption
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("stdio: start %s: %w", opts.Command[0], err)
 	}
-	s := &stdio{opts: opts, client: &lineWriter{w: out}, server: toServer, waiting: map[string]string{}, listings: map[string]json.RawMessage{}, pinWaits: map[string]chan []byte{}, askKey: newAskKey()}
+	s := &stdio{opts: opts, client: &lineWriter{w: out}, server: toServer, waiting: map[string]string{}, listings: map[string]json.RawMessage{}, calls: map[string][]audit.Entry{}, pinWaits: map[string]chan []byte{}, askKey: newAskKey()}
+
+	defer s.settleRest()
 
 	serverDone := make(chan struct{})
 	go func() {
@@ -135,6 +137,10 @@ type stdio struct {
 	// listings holds the tools/list requests not yet answered: each ID in
 	// canonical form (listingID), and as the client sent it.
 	listings map[string]json.RawMessage
+	// calls holds the audit entry of each tool call sent and not yet
+	// answered, by ID, to record what came of it. A client that reuses an
+	// ID has several under it, and then no answer can be matched to one.
+	calls map[string][]audit.Entry
 	// pinWaits holds the wrapper's own tools/list requests, by ID, each
 	// with where its answer goes; see stdio_pin.go.
 	pinWaits map[string]chan []byte
@@ -186,7 +192,10 @@ func (s *stdio) relayFromServer(r io.Reader) {
 				delete(s.waiting, id)
 				_, isListing := s.listings[key]
 				delete(s.listings, key)
+				calls := s.calls[key]
+				delete(s.calls, key)
 				s.mu.Unlock()
+				s.settle(calls, func() (audit.Outcome, string, bool) { return outcomeOf(line, json.RawMessage(id)) })
 				if isListing {
 					line = s.checkListing(json.RawMessage(id), line)
 				}
@@ -356,6 +365,42 @@ func (s *stdio) writeServer(line []byte) error {
 	return nil
 }
 
+// settle records what came of the calls under one ID, before their answer
+// goes to the client. read says what the answer reports.
+func (s *stdio) settle(calls []audit.Entry, read func() (audit.Outcome, string, bool)) {
+	if len(calls) == 0 {
+		return
+	}
+	outcome, why, ok := read()
+	if !ok {
+		outcome, why = audit.OutcomeUnknown, "no answer came back that says whether it ran"
+	} else if len(calls) > 1 {
+		outcome, why = audit.OutcomeUnknown, "several calls used the same request ID, so the answer can't be matched to one"
+	}
+	ctx := context.Background() // the client may be gone; the outcome is still worth keeping
+	g, closeGate, err := s.openGate(ctx)
+	if err != nil {
+		s.opts.Log.Error("outcome not recorded; the call counts as unknown", "tool", calls[0].Tool, "outcome", outcome, "err", err)
+		return
+	}
+	defer closeGate()
+	for _, e := range calls {
+		g.RecordOutcome(ctx, e, outcome, why)
+	}
+}
+
+// settleRest records every call the server never answered as unknown, once
+// the wrapper is done.
+func (s *stdio) settleRest() {
+	s.mu.Lock()
+	rest := s.calls
+	s.calls = map[string][]audit.Entry{}
+	s.mu.Unlock()
+	for _, calls := range rest {
+		s.settle(calls, func() (audit.Outcome, string, bool) { return "", "", false })
+	}
+}
+
 // openGate opens the gate for one server request, as for a call.
 func (s *stdio) openGate(ctx context.Context) (*gate.Gate, func(), error) {
 	g, _, closeGate, err := s.opts.Open(ctx)
@@ -421,6 +466,11 @@ func (s *stdio) handleCall(ctx context.Context, msg message, line []byte) error 
 			return nil
 		}
 		closeGate() // counted and recorded: free the state_dir before the server runs the call
+		if key, ok := listingID(msg.id); ok && call.isTool() {
+			s.mu.Lock()
+			s.calls[key] = append(s.calls[key], res.Entry)
+			s.mu.Unlock()
+		}
 		return s.forward(msg, forwardLine)
 	case gate.Denied:
 		s.client.writeJSON(refusal(msg, call, fmt.Sprintf("Blocked by ConsequenceOS: policy rule %q does not allow %s. Do not retry this call.", res.Decision.Rule, call.what())))
