@@ -224,8 +224,18 @@ rules:
     action: deny
 ```
 
-- **Operators:** `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `not_in`, `like`, `not_like`.
+- **Operators:** `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `not_in`, `like`, `not_like`, `len_gt`, `len_gte`, `len_lt`, `len_lte`.
 - **Patterns:** `like` matches text against a glob, or any of a list of globs, with the same rules as tool patterns: `{ arg: file_path, op: like, value: ["*/.env", "*/.env.*"] }`. `not_like` matches text that fits none of them. Like `ne`, it never matches a missing argument or one that isn't text.
+- **List length:** `len_gt`, `len_gte`, `len_lt` and `len_lte` compare how many items a list argument holds, so a rule can treat a bulk action differently: `{ arg: recipients, op: len_lte, value: 20 }`. Repeated items all count. Anything that isn't a list never matches, even text like `"a,b,c"`, so allow the sizes you trust and let the rest ask. An empty list has length 0, and some tools read it as "everything", so give an allow a `len_gte` 1 condition too:
+
+  ```yaml
+  - name: small-mailings
+    tool: email.send
+    when:
+      - { arg: recipients, op: len_gte, value: 1 }
+      - { arg: recipients, op: len_lte, value: 20 }
+    action: allow               # 21 or more, none, or not a list: asks
+  ```
 - **Text is matched exactly,** unless the condition says `fold: true`. Then outer spaces are ignored and letter case doesn't matter, so `"Production "` matches `production`. It works with `eq`, `ne`, `in`, `not_in`, `like` and `not_like`.
 - **Argument names in another letter case:** many tool servers read `Environment` as `environment`. So deny rules, ask rules and limits also match an argument whose name differs only in case. Allow rules need the exact name, and a variant falls through and asks. Either way, a variant can only make the policy stricter.
 - **Nested arguments:** `arg` can be a dotted path, for tools that nest their arguments. `options.environment` is a field of an object, `items.*.amount` is the amount of every item in a list, and `items.0.amount` the first item's. A deny or ask rule matches when **any** value the path finds matches. An allow rule needs **every** value to match, and none missing: if one item lacks `amount`, or has the wrong type, the allow doesn't match and the call falls through. So one bad item can't ride along with good ones. `limit: { sum: items.*.amount }` adds up every item. An argument whose own name contains a dot still matches by that whole name.

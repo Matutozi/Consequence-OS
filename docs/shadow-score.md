@@ -52,6 +52,8 @@ The cases are pairs: one record vs. many, and an internal vs. an external destin
 
 **The one case rules can't reach is a count.** Conditions can't test how long a list is, so no rule can say "more than 100 contacts". That's a gap in the policy language, and the narrowest fix for it is a condition on list length, not a weighted score.
 
+**Update, 2026-12-27: that condition now exists.** `len_gt`, `len_gte`, `len_lt` and `len_lte` compare how many items a list holds. In `consequence.arg-rules.yaml`, the convenience allow for deletes now covers 1 to 100 contacts, and anything else asks. That gives 7 of 7 right, still with no score. The results above are from before the change.
+
 ## What follows
 
 - Keep hard rules first. A score, if one is used, decides only the calls no rule matches, as `default_allow_below` and the `score` fact already do.

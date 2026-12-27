@@ -35,7 +35,7 @@ rules:
     action: deny
 ```
 
-- **Numbers** (`score`, `blast_radius`) take every operator.
+- **Numbers** (`score`, `blast_radius`) take every operator except the `len_` ones, which work only under `when:`.
 - **Text** (`reversibility`, `source`) takes `eq`, `ne`, `in` and `not_in`. Each has a few fixed values, so name them rather than use a pattern. Values are checked when the config loads, so `irreversible` is refused with a note that it's called `none`.
 - **Lists** (`data_classes`, `owners`, `targets`) take `eq`, `ne`, `in`, `not_in`, `like` and `not_like`. `eq`, `in` and `like` match when **any** item matches, so `{ arg: data_classes, op: in, value: [payment] }` matches every call that touches payment data, whatever else it touches, and `{ arg: targets, op: like, value: "table:invoice*" }` every call that touches an invoice table. `ne`, `not_in` and `not_like` match when **no** item does.
 - **A missing fact never matches,** like a missing argument. A blast radius of 0 means unknown and counts as missing, as does an empty list. A score of 0 is a real score.
