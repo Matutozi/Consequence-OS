@@ -21,7 +21,7 @@ Their policy is `~/.consequence/claude-code.yaml` (or the file `$CONSEQUENCEOS_P
    ```
 
    - **Arguments** are the tool's input: `command` for `Bash`; `file_path` for `Edit`, `Write` and `Read`; and so on. ConsequenceOS adds `program` (a shell command's first word), `compound` (true when a command chains or redirects: `;` `&&` `|` `$(` `>`), `in_project` (true for a file inside the project) and `via_symlink`. File paths arrive absolute, with symlinks resolved.
-   - **Operators:** `eq` `ne` `gt` `gte` `lt` `lte` `in` `not_in` `like` `not_like`. `like` takes globs (`*`, `?`) and a list of them. `fold: true` ignores letter case.
+   - **Operators:** `eq` `ne` `gt` `gte` `lt` `lte` `in` `not_in` `like` `not_like` `len_gt` `len_gte` `len_lt` `len_lte`. The `len_` ones compare how many items a list argument holds. `like` takes globs (`*`, `?`) and a list of them. `fold: true` ignores letter case.
    - **Limits:** `limit: { max: 50, per: 1h }` makes the rule apply once more than 50 matching calls happen in an hour.
    - **Time windows:** `during:` or `outside: { days: [mon, tue, wed, thu, fri], hours: "09:00-17:00", timezone: Africa/Lagos }`.
    - **Allow what you trust; don't deny what you fear.** To let a shell command through, allow that exact command and require `compound: false`, so `go test ./...; rm -rf ~` doesn't pass as `go test ./...`. A deny rule on a command's text is easy to get around (`git push -f` instead of `git push --force`); every command that no rule allows already asks.

@@ -3,6 +3,7 @@ package policy
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"path"
 	"strings"
 )
@@ -26,7 +27,16 @@ const (
 	// and ? any one, "/" included.
 	OpLike    Op = "like"
 	OpNotLike Op = "not_like"
+	// OpLenGt and the rest compare how many items a list holds,
+	// e.g. { arg: ids, op: len_gt, value: 100 }. Repeated items all count.
+	OpLenGt  Op = "len_gt"
+	OpLenGte Op = "len_gte"
+	OpLenLt  Op = "len_lt"
+	OpLenLte Op = "len_lte"
 )
+
+// lengthOps maps each list-length operator to how it compares the length.
+var lengthOps = map[Op]Op{OpLenGt: OpGt, OpLenGte: OpGte, OpLenLt: OpLt, OpLenLte: OpLte}
 
 // Condition compares one top-level tool argument against a fixed value,
 // e.g. { arg: amount, op: lte, value: 50 } or { arg: currency, op: in, value: [USD, EUR] }.
@@ -66,8 +76,12 @@ func (c Condition) validate() error {
 		if err := validatePatterns(c.Value); err != nil {
 			return fmt.Errorf("condition on %q: op %q %w", c.Arg, c.Op, err)
 		}
+	case OpLenGt, OpLenGte, OpLenLt, OpLenLte:
+		if n, ok := toNumber(c.Value); !ok || n < 0 || n != math.Trunc(n) {
+			return fmt.Errorf("condition on %q: op %q needs a whole number, 0 or more", c.Arg, c.Op)
+		}
 	default:
-		return fmt.Errorf("condition on %q: unknown op %q (want eq, ne, gt, gte, lt, lte, in, not_in, like, not_like)", c.Arg, c.Op)
+		return fmt.Errorf("condition on %q: unknown op %q (want eq, ne, gt, gte, lt, lte, in, not_in, like, not_like, len_gt, len_gte, len_lt, len_lte)", c.Arg, c.Op)
 	}
 	if c.Fold && !c.comparesText() {
 		return fmt.Errorf("condition on %q: fold works only with eq, ne, in, not_in, like or not_like and a text value", c.Arg)
@@ -185,12 +199,21 @@ func (c Condition) matchValue(got any) bool {
 		return ok && !c.like(s)
 	}
 
+	op := c.Op
+	if cmp, ok := lengthOps[op]; ok {
+		// Only a list has a length: text holding "a,b,c" never matches.
+		items, isList := got.([]any)
+		if !isList {
+			return false
+		}
+		got, op = len(items), cmp
+	}
 	a, okA := toNumber(got)
 	b, okB := toNumber(c.Value)
 	if !okA || !okB {
 		return false
 	}
-	switch c.Op {
+	switch op {
 	case OpGt:
 		return a > b
 	case OpGte:

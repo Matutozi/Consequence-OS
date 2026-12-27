@@ -104,7 +104,7 @@ func TestExample(t *testing.T) {
 		wantWrong int
 	}{
 		{"../../examples/shadow-score/consequence.yaml", 3},
-		{"../../examples/shadow-score/consequence.arg-rules.yaml", 1},
+		{"../../examples/shadow-score/consequence.arg-rules.yaml", 0},
 	} {
 		cfg, err := config.LoadPolicy(tc.config)
 		if err != nil {
