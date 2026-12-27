@@ -1,0 +1,63 @@
+PART 1: what is recorded
+
+ok | refunds made: 1
+  agent got: HTTP 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"refunded"}],"isError":false}}
+    audit: "outcome":"forwarded","approval_id":"apr_cab02cc3e585de65","receipt_id":"rcpt_e38acfa8ad5144d379beb9f91b195379"
+
+shop refuses | refunds made: 0
+  agent got: HTTP 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"shop refused the refund"}],"isError":true}}
+    audit: "outcome":"forwarded","approval_id":"apr_0274f19732fef995","receipt_id":"rcpt_b0a3f5f38b16d663b04a4e530dfc4133"
+
+shop hangs, no refund | refunds made: 0
+  agent got: HTTP 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"shop call failed: timeout"}],"isError":true}}
+    audit: "outcome":"forwarded","approval_id":"apr_d26fd7fb552ce698","receipt_id":"rcpt_4708f023a28f77e6dad508e5c85e6f7a"
+
+shop hangs, after refunding | refunds made: 1
+  agent got: HTTP 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"shop call failed: timeout"}],"isError":true}}
+    audit: "outcome":"forwarded","approval_id":"apr_4a961eab89634dc1","receipt_id":"rcpt_12552997d297dc48a6abed18235aaf17"
+
+receiver drops the connection after the refund | refunds made: 1
+  agent got: HTTP 502 {"error":{"code":-32603,"message":"upstream MCP server unavailable"},"id":null,"jsonrpc":"2.0"}
+    audit: "outcome":"forwarded","approval_id":"apr_b2512b8cce298998","receipt_id":"rcpt_936ccdc0b7aac2631797156b90beba3e"
+
+agent hangs up after the refund | refunds made: 1
+  agent got: no answer (client gave up)
+    audit: "outcome":"forwarded","approval_id":"apr_580322b8d6ca3f10","receipt_id":"rcpt_9a8c2fe31768d3270b590e63bff057eb"
+
+gate log lines about upstream failures:
+   time=2026-12-27T23:29:19.615+01:00 level=ERROR msg="upstream request failed" err=EOF
+
+PART 2: a new approval after a timeout
+
+today, no key
+  1st approval: HTTP 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"shop call failed: timeout"}],"isError":true}}
+  2nd approval: HTTP 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"refunded"}],"isError":false}}
+  refunds made: 2
+    audit: "outcome":"forwarded","approval_id":"apr_059f5e70b270ac20","receipt_id":"rcpt_577572b505e5e53819471fcc625696ee"
+    audit: "outcome":"approved","approval_id":"apr_059f5e70b270ac20","detail":"decided by ada@acme.example"
+    audit: "outcome":"held","approval_id":"apr_059f5e70b270ac20"
+    audit: "outcome":"forwarded","approval_id":"apr_66d2594f49df2c8b","receipt_id":"rcpt_f4710036e6fadd59cb3912b1721b35b5"
+    audit: "outcome":"approved","approval_id":"apr_66d2594f49df2c8b","detail":"decided by ada@acme.example"
+    audit: "outcome":"held","approval_id":"apr_66d2594f49df2c8b"
+
+refund_id in the arguments, same on the retry
+  1st approval: HTTP 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"shop call failed: timeout"}],"isError":true}}
+  2nd approval: HTTP 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"refunded"}],"isError":false}}
+  refunds made: 1
+    audit: "outcome":"forwarded","approval_id":"apr_4aee694a1aeedfe2","receipt_id":"rcpt_57a22f0b2ec3eeaa62105adee27b3e67"
+    audit: "outcome":"approved","approval_id":"apr_4aee694a1aeedfe2","detail":"decided by ada@acme.example"
+    audit: "outcome":"held","approval_id":"apr_4aee694a1aeedfe2"
+    audit: "outcome":"forwarded","approval_id":"apr_1044218dbf2ad84f","receipt_id":"rcpt_00233c287679ef0bfac0b3edb2d5f208"
+    audit: "outcome":"approved","approval_id":"apr_1044218dbf2ad84f","detail":"decided by ada@acme.example"
+    audit: "outcome":"held","approval_id":"apr_1044218dbf2ad84f"
+
+a genuine second refund, new refund_id
+  1st approval: HTTP 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"shop call failed: timeout"}],"isError":true}}
+  2nd approval: HTTP 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"refunded"}],"isError":false}}
+  refunds made: 2
+    audit: "outcome":"forwarded","approval_id":"apr_387d487eea4f17ba","receipt_id":"rcpt_5fd979b9b23770676a9c7e4bbd7185b9"
+    audit: "outcome":"approved","approval_id":"apr_387d487eea4f17ba","detail":"decided by ada@acme.example"
+    audit: "outcome":"held","approval_id":"apr_387d487eea4f17ba"
+    audit: "outcome":"forwarded","approval_id":"apr_4f6088dcbb3d125a","receipt_id":"rcpt_63520e53a7095aa209ea202f1eab7350"
+    audit: "outcome":"approved","approval_id":"apr_4f6088dcbb3d125a","detail":"decided by ada@acme.example"
+    audit: "outcome":"held","approval_id":"apr_4f6088dcbb3d125a"
