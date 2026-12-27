@@ -269,6 +269,7 @@ var pageTemplate = template.Must(template.New("approval").Parse(`<!doctype html>
   <h1>Approval request</h1>
   <span class="status {{.Status}}">{{.Status}}</span>
   <p class="sentence">{{.Sentence}}</p>
+  {{if and .Approver .A.Why}}<p class="note"><strong>Why it asks:</strong> {{.A.Why}}.</p>{{end}}
   {{if .A.Reasons}}
   <p class="score">Consequence score <strong>{{.A.Score}}</strong> of 100, because:</p>
   <ul class="reasons">{{range .A.Reasons}}<li>{{.}}</li>{{end}}</ul>

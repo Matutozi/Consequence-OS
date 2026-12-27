@@ -242,6 +242,9 @@ func askReason(tool string, d policy.Decision) string {
 	} else {
 		fmt.Fprintf(&b, "ConsequenceOS: policy rule %q asks you to approve this %s call (consequence score %d of 100).", d.Rule, tool, d.Consequence.Score)
 	}
+	if d.Why != "" {
+		b.WriteString(" Why it asks: " + d.Why + ".")
+	}
 	for _, r := range d.Consequence.Reasons {
 		b.WriteString(" " + r)
 	}

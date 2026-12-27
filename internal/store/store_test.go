@@ -176,6 +176,7 @@ func pendingApproval(id, hash string) approval.Approval {
 		ID: id, AgentID: "bot", OwnerID: "acme", Tool: "records.delete", ParamsHash: hash,
 		Summary: "records.delete with amount", Arguments: []byte(`{"amount":5000}`),
 		Level: policy.LevelIrreversible, Score: 80, Reasons: []string{"records.delete is listed as irreversible in the tools map."},
+		Why:  "amount is 5000, over the limit of 50",
 		Rule: "bulk-deletes", Status: approval.StatusPending, CreatedAt: at,
 		Tokens: []approval.ApproverToken{
 			{Approver: "ada@acme.example", Hash: sha256.Sum256([]byte("ada-secret"))},
@@ -242,6 +243,9 @@ func TestApprovals(t *testing.T) {
 		}
 		if used.Score != 80 || len(used.Reasons) != 1 || !strings.Contains(used.Reasons[0], "irreversible") {
 			t.Errorf("score or reasons lost: %d %q", used.Score, used.Reasons)
+		}
+		if used.Why != "amount is 5000, over the limit of 50" {
+			t.Errorf("why lost: %q", used.Why)
 		}
 		bare := pendingApproval("apr_bare", "h9")
 		bare.Reasons = nil

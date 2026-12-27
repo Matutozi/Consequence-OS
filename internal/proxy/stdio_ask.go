@@ -196,6 +196,9 @@ func (s *stdio) askInClient(msg message, call toolCall, res *gate.Result) bool {
 		args = args[:500] + "…"
 	}
 	question := fmt.Sprintf("ConsequenceOS: %s needs your approval (policy rule %q, consequence score %d of 100).", call.what(), res.Decision.Rule, a.Score)
+	if a.Why != "" {
+		question += " Why it asks: " + a.Why + "."
+	}
 	for _, r := range a.Reasons {
 		question += " " + r
 	}

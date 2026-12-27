@@ -136,3 +136,24 @@ func TestDenyRuleCatchesNestedArguments(t *testing.T) {
 		t.Errorf("%d calls reached the upstream", f.up.count())
 	}
 }
+
+// A size that made a call ask reaches the approval, but not the agent, who
+// could split the call to fit the limit.
+func TestApprovalSaysWhyButTheAgentIsNotTold(t *testing.T) {
+	f := newFixtureWithRules(t, nil, []policy.Rule{{
+		Name: "small-deletes", Tool: "records.delete", Action: policy.ActionAllow,
+		When: policy.Conditions{{Arg: "count", Op: policy.OpLte, Value: 50}},
+	}})
+	body := f.do(http.MethodPost, call("records.delete", `{"count":5000}`), nil).Body.String()
+	if !strings.Contains(body, "Approval pending") || strings.Contains(body, "limit of 50") {
+		t.Fatalf("records.delete: %s", body)
+	}
+	entries, _ := f.store.ListAudit(context.Background(), audit.Filter{Limit: 1})
+	a, _, err := f.approvals.View(context.Background(), entries[0].ApprovalID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `count is 5000, over the limit of 50 in rule "small-deletes"`; a.Why != want {
+		t.Errorf("Why = %q, want %q", a.Why, want)
+	}
+}

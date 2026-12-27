@@ -510,6 +510,9 @@ func runApprove(ctx context.Context, cfg *config.Config, id string, reject bool,
 		return fmt.Errorf("%s: %w", id, err)
 	}
 	fmt.Fprintf(out, "%s: %s\n  rule:      %s\n  score:     %d of 100\n", a.ID, a.Summary, a.Rule, a.Score)
+	if a.Why != "" {
+		fmt.Fprintf(out, "  why:       %s\n", a.Why)
+	}
 	for _, r := range a.Reasons {
 		fmt.Fprintf(out, "  because:   %s\n", r)
 	}
@@ -904,6 +907,9 @@ func explain(out io.Writer, engine *policy.Engine, tool, rawArgs, rawAt string) 
 	a := d.Consequence
 	fmt.Fprintf(out, "tool=%s level=%s action=%s rule=%s score=%d reversibility=%s source=%s\n",
 		tool, d.Level, d.Action, d.Rule, a.Score, a.Reversibility, a.Source)
+	if d.Why != "" {
+		fmt.Fprintf(out, "  why: %s\n", d.Why)
+	}
 	for _, reason := range a.Reasons {
 		fmt.Fprintf(out, "  because: %s\n", reason)
 	}

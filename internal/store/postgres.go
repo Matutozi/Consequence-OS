@@ -310,17 +310,17 @@ func (p *Postgres) ListAudit(ctx context.Context, f audit.Filter) ([]audit.Entry
 // --- approvals ---
 
 const approvalColumns = `id, agent_id, owner_id, tool, params_hash, summary, arguments, level, rule,
-	status, created_at, decided_at, decided_by, valid_until, used_at, expires_at, score, reasons`
+	status, created_at, decided_at, decided_by, valid_until, used_at, expires_at, score, reasons, why`
 
 // CreateApproval implements approval.Repository.
 func (p *Postgres) CreateApproval(ctx context.Context, a approval.Approval) error {
 	return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO approvals
 			(id, agent_id, owner_id, tool, params_hash, summary, arguments, level, rule, status, created_at, expires_at,
-			 score, reasons)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+			 score, reasons, why)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
 			a.ID, a.AgentID, a.OwnerID, a.Tool, a.ParamsHash, a.Summary, string(a.Arguments),
-			string(a.Level), a.Rule, string(a.Status), a.CreatedAt, nullTime(a.ExpiresAt), a.Score, reasonsJSON(a.Reasons))
+			string(a.Level), a.Rule, string(a.Status), a.CreatedAt, nullTime(a.ExpiresAt), a.Score, reasonsJSON(a.Reasons), a.Why)
 		if err != nil {
 			return fmt.Errorf("postgres: create approval: %w", err)
 		}
@@ -423,7 +423,7 @@ func (p *Postgres) scanApproval(ctx context.Context, row pgx.Row) (approval.Appr
 	var decidedAt, validUntil, usedAt, expiresAt *time.Time // pointers, because these columns can be NULL
 	var reasons []byte
 	err := row.Scan(&a.ID, &a.AgentID, &a.OwnerID, &a.Tool, &a.ParamsHash, &a.Summary, &args, &level, &a.Rule,
-		&status, &a.CreatedAt, &decidedAt, &a.DecidedBy, &validUntil, &usedAt, &expiresAt, &a.Score, &reasons)
+		&status, &a.CreatedAt, &decidedAt, &a.DecidedBy, &validUntil, &usedAt, &expiresAt, &a.Score, &reasons, &a.Why)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return approval.Approval{}, approval.ErrNotFound
 	}

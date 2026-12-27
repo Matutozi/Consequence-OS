@@ -66,6 +66,10 @@ type Decision struct {
 	Rule        string // name of the matching rule, or DefaultRule
 	Level       Level  // derived from the assessment's reversibility
 	Consequence consequence.Assessment
+	// Why says which size made the call ask, such as "ids has 250 items,
+	// over the limit of 20", or is empty when no size did. Show it to the
+	// person approving, not to the agent; see why.go.
+	Why string
 }
 
 // Engine evaluates rules top to bottom; the first match wins.
@@ -217,12 +221,17 @@ func (e *Engine) Decide(ctx context.Context, c Call, usage UsageCounter) (Decisi
 		}
 		if matched {
 			d.Action, d.Rule = e.rules[i].Action, e.rules[i].Name
+			if d.Action == ActionAsk {
+				d.Why = e.why(c, i)
+			}
 			return d, nil
 		}
 	}
 	d.Action, d.Rule = ActionAsk, DefaultRule
 	if c.Consequence.Score < e.allowBelow {
 		d.Action = ActionAllow
+	} else {
+		d.Why = e.why(c, len(e.rules))
 	}
 	return d, nil
 }
