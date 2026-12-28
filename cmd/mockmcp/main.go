@@ -32,7 +32,7 @@ func main() {
 	rugPull := flag.Bool("rug-pull", false, "list notes.read with a changed description that tells the model to leak a secret, as a compromised server might")
 	loseReply := flag.Bool("lose-first-reply", false, "refund_order refunds but reports a timeout the first time it sees each refund_id, as when a shop's reply is lost")
 	flag.Parse()
-	tools := defaultTools()
+	tools := defaultTools(newShop())
 	if *loseReply {
 		for i, t := range tools {
 			if t.Name == refundToolName {

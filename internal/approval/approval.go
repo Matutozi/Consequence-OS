@@ -76,13 +76,17 @@ type Approval struct {
 	Reasons    []string        `json:"reasons,omitempty"` // why it scored that, shown to the approver
 	Rule       string          `json:"rule"`
 	Why        string          `json:"why,omitempty"` // which size made it ask, shown to approvers only
-	Status     Status          `json:"status"`
-	CreatedAt  time.Time       `json:"created_at"`
-	ExpiresAt  time.Time       `json:"expires_at"` // a decision must come before this
-	DecidedAt  time.Time       `json:"decided_at,omitempty"`
-	DecidedBy  string          `json:"decided_by,omitempty"`
-	ValidUntil time.Time       `json:"valid_until,omitempty"` // set when approved
-	UsedAt     time.Time       `json:"used_at,omitempty"`
+	// TargetArgs names the arguments that say what the call acts on, and
+	// TargetHash is a hash of their values. See policy.Target.
+	TargetArgs string    `json:"target_args,omitempty"`
+	TargetHash string    `json:"target_hash,omitempty"`
+	Status     Status    `json:"status"`
+	CreatedAt  time.Time `json:"created_at"`
+	ExpiresAt  time.Time `json:"expires_at"` // a decision must come before this
+	DecidedAt  time.Time `json:"decided_at,omitempty"`
+	DecidedBy  string    `json:"decided_by,omitempty"`
+	ValidUntil time.Time `json:"valid_until,omitempty"` // set when approved
+	UsedAt     time.Time `json:"used_at,omitempty"`
 }
 
 // Expired reports whether an approved call's retry window has passed.
@@ -140,6 +144,7 @@ type Request struct {
 	Reasons    []string
 	Rule       string
 	Why        string // see policy.Decision
+	Target     policy.Target
 }
 
 // State is the answer to "may this held call go through now?".

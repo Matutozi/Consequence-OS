@@ -60,6 +60,14 @@ func (s *mockShop) refund(id string, r refund) (again bool, total int, err error
 	return false, len(s.made), nil
 }
 
+func newShop(...refund) *mockShop { return &mockShop{} }
+
+// parseRefunds reads -open-refunds. Stub.
+func parseRefunds(string) ([]refund, error) { return nil, nil }
+
+// open records a refund the shop has decided on and returns its ID. Stub.
+func (s *mockShop) open(refund) string { return "" }
+
 func (s *mockShop) total() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

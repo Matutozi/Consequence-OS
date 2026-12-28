@@ -75,6 +75,10 @@ type Config struct {
 
 	Tools policy.Levels `yaml:"tools"`
 	Rules []policy.Rule `yaml:"rules"`
+	// Targets names, for each tool, the arguments that say what a call acts
+	// on, such as an order's ID, so an approver is warned about an earlier
+	// attempt on the same thing even when other arguments differ.
+	Targets policy.Targets `yaml:"targets"`
 	// DefaultAllowBelow is the consequence score under which a call no rule
 	// matches is allowed. A pointer, so an explicit 0 (allow nothing by
 	// default) differs from leaving it out (policy.DefaultAllowBelow).

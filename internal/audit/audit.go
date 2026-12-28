@@ -74,6 +74,10 @@ type Entry struct {
 	ApprovalID string        `json:"approval_id,omitempty"`
 	ReceiptID  string        `json:"receipt_id,omitempty"`
 	Detail     string        `json:"detail,omitempty"`
+	// TargetHash is a hash of what the call acts on, such as an order's ID,
+	// when the config's targets say which arguments name it. Calls with the
+	// same one act on the same thing, whatever their other arguments.
+	TargetHash string `json:"target_hash,omitempty"`
 
 	// The hash chain (see chain.go). Seq is the entry's place in the log.
 	Seq      int64  `json:"seq"`
@@ -84,9 +88,12 @@ type Entry struct {
 // Filter selects entries. Zero values mean "any".
 type Filter struct {
 	AgentID string
+	OwnerID string
 	Tool    string
 	// ParamsHash finds calls with exactly these arguments.
 	ParamsHash string
+	// TargetHash finds calls that act on the same thing.
+	TargetHash string
 	Decision   policy.Action
 	Since      time.Time // inclusive
 	Until      time.Time // exclusive
