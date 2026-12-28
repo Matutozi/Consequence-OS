@@ -143,7 +143,7 @@ type Result struct {
 	// declined or was approved. ApprovedBy names who approved it.
 	Approval   approval.Approval
 	ApprovedBy string
-	// Earlier lists the attempts at the call, or on the same target, that
+	// Earlier lists the attempts at the call, or on the same subject, that
 	// may already have happened, for an adapter that asks the person
 	// itself. EarlierUnchecked means looking for them failed.
 	Earlier          []approval.Attempt
@@ -263,12 +263,12 @@ func (g *Gate) Decide(ctx context.Context, req Request) (*Result, error) {
 	entry.Score = decision.Consequence.Score
 	entry.Decision = decision.Action
 	entry.Rule = decision.Rule
-	target := g.engine.Target(req.Name, req.Args)
-	entry.TargetHash = target.Hash
-	if target.Args != "" && target.Hash == "" {
+	subject := g.engine.Subject(req.Name, req.Args)
+	entry.SubjectHash = subject.Hash
+	if subject.Args != "" && subject.Hash == "" {
 		// Not a reason to stop the call: the tool may well refuse it.
-		g.log.Warn("the call has no value for its target, so only an identical earlier attempt is noticed",
-			"tool", req.Name, "target", target.Args)
+		g.log.Warn("the call has no value for its subject, so only an identical earlier attempt is noticed",
+			"tool", req.Name, "subject", subject.Args)
 	}
 	res.Decision, res.Entry = decision, entry
 
@@ -290,7 +290,7 @@ func (g *Gate) Decide(ctx context.Context, req Request) (*Result, error) {
 			res.Verdict = AskUser
 			return res, nil
 		}
-		if err := g.ask(ctx, req, res, target); err != nil {
+		if err := g.ask(ctx, req, res, subject); err != nil {
 			release()
 			return nil, err
 		}
@@ -317,7 +317,7 @@ func (g *Gate) would(action policy.Action, invalid string) string {
 // ask opens or checks the approval for a call the policy holds for a human.
 // An approved call comes back Allowed, for one retry of the exact same call
 // (same agent, tool and argument hash).
-func (g *Gate) ask(ctx context.Context, req Request, res *Result, target policy.Target) error {
+func (g *Gate) ask(ctx context.Context, req Request, res *Result, subject policy.Subject) error {
 	args := req.RawArgs
 	if len(args) == 0 || string(args) == "null" {
 		args = json.RawMessage("{}")
@@ -330,7 +330,7 @@ func (g *Gate) ask(ctx context.Context, req Request, res *Result, target policy.
 	check, err := g.approvals.Check(ctx, approval.Request{
 		AgentID: e.AgentID, OwnerID: e.OwnerID, Tool: e.Tool, ParamsHash: e.ParamsHash,
 		Summary: e.Summary, Arguments: canonical, Level: e.Level, Rule: e.Rule,
-		Score: e.Score, Reasons: res.call.Consequence.Reasons, Why: res.Decision.Why, Target: target,
+		Score: e.Score, Reasons: res.call.Consequence.Reasons, Why: res.Decision.Why, Subject: subject,
 	})
 	if errors.Is(err, approval.ErrTooManyPending) {
 		// Refused, not held: holding it would email the approvers yet again.

@@ -298,7 +298,7 @@ func TestDockerConfigHasTheSamePolicy(t *testing.T) {
 	}{
 		{"tools", local.Tools, docker.Tools},
 		{"rules", local.Rules, docker.Rules},
-		{"targets", local.Targets, docker.Targets},
+		{"subjects", local.Subjects, docker.Subjects},
 		{"default_allow_below", local.DefaultAllowBelow, docker.DefaultAllowBelow},
 		{"agents", local.Agents, docker.Agents},
 		{"owners", local.Owners, docker.Owners},

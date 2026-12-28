@@ -337,7 +337,7 @@ func TestApprovalWarnsAboutAnotherIDForTheSameOrder(t *testing.T) {
 	var calls atomic.Int32
 	f := newFixture(t, st)
 	engine, err := policy.NewEngine(defaultRules(), policy.Levels{"records.delete": policy.LevelIrreversible},
-		policy.WithTargets(policy.Targets{"records.delete": {"order_id"}}))
+		policy.WithSubjects(policy.Subjects{"records.delete": {"order_id"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,20 +371,20 @@ func TestApprovalWarnsAboutAnotherIDForTheSameOrder(t *testing.T) {
 	if _, page := attempt("1043", "rf-2"); strings.Contains(page, "may already have happened") {
 		t.Error("another order warns")
 	}
-	target := ""
+	subject := ""
 	linked := map[audit.Outcome]bool{}
 	for _, e := range auditTrail(t, st) {
-		if strings.Contains(e.TargetHash+e.Summary+e.Detail, "1042") {
+		if strings.Contains(e.SubjectHash+e.Summary+e.Detail, "1042") {
 			t.Errorf("the log holds the order's ID: %+v", e)
 		}
 		switch e.ApprovalID {
 		case first:
-			if target = e.TargetHash; target == "" {
-				t.Errorf("%s entry has no target", e.Outcome)
+			if subject = e.SubjectHash; subject == "" {
+				t.Errorf("%s entry has no subject", e.Outcome)
 			}
 		case second:
-			if e.TargetHash == "" || e.TargetHash != target {
-				t.Errorf("%s entry's target is %q, want the first's %q", e.Outcome, e.TargetHash, target)
+			if e.SubjectHash == "" || e.SubjectHash != subject {
+				t.Errorf("%s entry's subject is %q, want the first's %q", e.Outcome, e.SubjectHash, subject)
 			}
 			linked[e.Outcome] = linked[e.Outcome] || strings.Contains(e.Detail, first)
 		}

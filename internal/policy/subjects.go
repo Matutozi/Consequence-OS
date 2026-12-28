@@ -11,71 +11,71 @@ import (
 	"strings"
 )
 
-// Targets names, for each tool, the arguments that say what a call acts
+// Subjects names, for each tool, the arguments that say what a call acts
 // on, such as order_id for a refund. Two calls with the same values there
 // act on the same thing, whatever their other arguments. The engine knows
 // nothing of orders: which argument it is comes from the config.
 //
-// A target never decides a call. It finds earlier attempts, to warn an
+// A subject never decides a call. It finds earlier attempts, to warn an
 // approver that one of them may already have happened.
-type Targets map[string][]string
+type Subjects map[string][]string
 
-// Target is what one call acts on.
-type Target struct {
-	Args string // the arguments' names, e.g. "order_id"; empty when the tool has no target
+// Subject is what one call acts on.
+type Subject struct {
+	Args string // the arguments' names, e.g. "order_id"; empty when the tool has no subject
 	Hash string // a hash of their values; empty when one is missing
 }
 
-// WithTargets sets the tools' targets. NewEngine checks them.
-func WithTargets(t Targets) Option {
-	return func(e *Engine) { e.targets = t }
+// WithSubjects sets the tools' subjects. NewEngine checks them.
+func WithSubjects(t Subjects) Option {
+	return func(e *Engine) { e.subjects = t }
 }
 
-func (t Targets) validate() error {
+func (t Subjects) validate() error {
 	for tool, args := range t {
 		if strings.TrimSpace(tool) == "" {
-			return errors.New("targets: a tool's name is empty")
+			return errors.New("subjects: a tool's name is empty")
 		}
 		if strings.Contains(tool, "*") {
-			return fmt.Errorf("targets: %q must be a tool's exact name, not a pattern", tool)
+			return fmt.Errorf("subjects: %q must be a tool's exact name, not a pattern", tool)
 		}
 		if len(args) == 0 {
-			return fmt.Errorf("targets: %s names no arguments", tool)
+			return fmt.Errorf("subjects: %s names no arguments", tool)
 		}
 		for i, arg := range args {
 			if strings.TrimSpace(arg) == "" {
-				return fmt.Errorf("targets: %s: argument %d is empty", tool, i+1)
+				return fmt.Errorf("subjects: %s: argument %d is empty", tool, i+1)
 			}
 			if slices.Contains(args[:i], arg) {
-				return fmt.Errorf("targets: %s: %q is listed twice", tool, arg)
+				return fmt.Errorf("subjects: %s: %q is listed twice", tool, arg)
 			}
 			if err := validPath(arg); err != nil {
-				return fmt.Errorf("targets: %s: %q %w", tool, arg, err)
+				return fmt.Errorf("subjects: %s: %q %w", tool, arg, err)
 			}
 			if slices.Contains(strings.Split(arg, "."), "*") {
-				return fmt.Errorf("targets: %s: %q must name one value, not many", tool, arg)
+				return fmt.Errorf("subjects: %s: %q must name one value, not many", tool, arg)
 			}
 		}
 	}
 	return nil
 }
 
-// Target returns what a call acts on. Names match in any letter case, a
+// Subject returns what a call acts on. Names match in any letter case, a
 // number matches the same digits in a string, and spaces around a string
 // don't count: a small variation shouldn't hide an earlier attempt.
-func (e *Engine) Target(tool string, args map[string]any) Target {
-	names := e.targets[tool]
+func (e *Engine) Subject(tool string, args map[string]any) Subject {
+	names := e.subjects[tool]
 	if len(names) == 0 {
-		return Target{}
+		return Subject{}
 	}
-	t := Target{Args: strings.Join(names, ", ")}
+	t := Subject{Args: strings.Join(names, ", ")}
 	pairs := make([][2]string, 0, len(names))
 	for _, name := range names {
 		vals, _ := lookup(args, name, true)
 		if len(vals) != 1 { // missing, or there twice in two letter cases
 			return t
 		}
-		v, ok := targetValue(vals[0])
+		v, ok := subjectValue(vals[0])
 		if !ok {
 			return t
 		}
@@ -91,8 +91,8 @@ func (e *Engine) Target(tool string, args map[string]any) Target {
 	return t
 }
 
-// targetValue is a single value as text. An object or a list names nothing.
-func targetValue(v any) (string, bool) {
+// subjectValue is a single value as text. An object or a list names nothing.
+func subjectValue(v any) (string, bool) {
 	switch v := v.(type) {
 	case string:
 		v = strings.TrimSpace(v)

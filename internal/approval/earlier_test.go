@@ -76,9 +76,9 @@ func TestEarlierAttempts(t *testing.T) {
 
 // An attempt on the same thing counts, even with other arguments or from
 // another of the owner's agents.
-func TestEarlierAttemptsOnTheSameTarget(t *testing.T) {
+func TestEarlierAttemptsOnTheSameSubject(t *testing.T) {
 	base := audit.Entry{AgentID: "support-bot", OwnerID: "acme", Tool: "records.delete", ParamsHash: "sha256:other",
-		TargetHash: "sha256:order-1042", ApprovalID: "apr_1", ReceiptID: "rcpt_1"}
+		SubjectHash: "sha256:order-1042", ApprovalID: "apr_1", ReceiptID: "rcpt_1"}
 	with := func(changes ...func(*audit.Entry)) (out []audit.Entry) {
 		for _, change := range changes {
 			e := base
@@ -107,8 +107,8 @@ func TestEarlierAttemptsOnTheSameTarget(t *testing.T) {
 		{"another agent of this owner", with(but(fwd, func(e *audit.Entry) { e.AgentID = "billing-bot" })), "approval apr_1", "from the agent billing-bot"},
 		{"another owner's agent", with(but(fwd, func(e *audit.Entry) { e.OwnerID, e.AgentID = "globex", "globex-bot" })), "", ""},
 		{"another tool", with(but(fwd, func(e *audit.Entry) { e.Tool = "records.move" })), "", ""},
-		{"another target", with(but(fwd, func(e *audit.Entry) { e.TargetHash = "sha256:order-1043" })), "", ""},
-		{"no target", with(but(fwd, func(e *audit.Entry) { e.TargetHash = "" })), "", ""},
+		{"another subject", with(but(fwd, func(e *audit.Entry) { e.SubjectHash = "sha256:order-1043" })), "", ""},
+		{"no subject", with(but(fwd, func(e *audit.Entry) { e.SubjectHash = "" })), "", ""},
 		{"these arguments too: named once", with(but(fwd, func(e *audit.Entry) { e.ParamsHash = "sha256:5000" })), "approval apr_1", "result was recorded"},
 		// With no receipt or approval to go by, one call's success must not
 		// settle another call's attempt.
@@ -132,7 +132,7 @@ func TestEarlierAttemptsOnTheSameTarget(t *testing.T) {
 				}
 			}
 			req := request("5000")
-			req.Target = policy.Target{Args: "order_id", Hash: "sha256:order-1042"}
+			req.Subject = policy.Subject{Args: "order_id", Hash: "sha256:order-1042"}
 			a := e.check(t, req).Approval
 			got, err := e.svc.EarlierAttempts(context.Background(), a)
 			if err != nil {

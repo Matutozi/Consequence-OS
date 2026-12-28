@@ -1,9 +1,9 @@
-# A version 1 config for the local modes with targets, an optional setting
+# A version 1 config for the local modes with subjects, an optional setting
 # added after v1-local.yaml was saved. Frozen: see
 # testdata/contracts/README.md.
 version: 1
 state_dir: ~/.consequence
 
-targets:
+subjects:
   refund_order: [order_id]
   records.move: [from.id, to.id]

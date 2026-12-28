@@ -16,9 +16,9 @@ _Avoid_: Receipt, consent, sign-off
 The assessed effect of one specific call (this tool with these arguments): its score, how reversible it is, and how far it reaches.
 _Avoid_: Risk, severity, impact
 
-**Target**:
-What a call acts on, such as one order, as the arguments named in the config's `targets` say. Two calls on one target are different calls when other arguments differ.
-_Avoid_: Subject, resource, object
+**Subject**:
+What a call acts on, such as one order, as the arguments named in the config's `subjects` say. Two calls on one subject are different calls when other arguments differ.
+_Avoid_: Target (a consequence fact), resource, object
 
 **Tool risk**:
 The part of a consequence that depends only on which tool is called, whatever its arguments.

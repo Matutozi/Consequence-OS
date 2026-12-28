@@ -52,7 +52,7 @@ tools:
   refund_order: irreversible
 
 # Which argument says what a call acts on; see consequence.yaml.
-targets:
+subjects:
   refund_order: [order_id]
 
 # Evaluated top to bottom; the first match wins. With no match, read tools

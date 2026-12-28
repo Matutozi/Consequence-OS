@@ -74,10 +74,10 @@ type Entry struct {
 	ApprovalID string        `json:"approval_id,omitempty"`
 	ReceiptID  string        `json:"receipt_id,omitempty"`
 	Detail     string        `json:"detail,omitempty"`
-	// TargetHash is a hash of what the call acts on, such as an order's ID,
-	// when the config's targets say which arguments name it. Calls with the
+	// SubjectHash is a hash of what the call acts on, such as an order's ID,
+	// when the config's subjects say which arguments name it. Calls with the
 	// same one act on the same thing, whatever their other arguments.
-	TargetHash string `json:"target_hash,omitempty"`
+	SubjectHash string `json:"subject_hash,omitempty"`
 
 	// The hash chain (see chain.go). Seq is the entry's place in the log.
 	Seq      int64  `json:"seq"`
@@ -92,12 +92,12 @@ type Filter struct {
 	Tool    string
 	// ParamsHash finds calls with exactly these arguments.
 	ParamsHash string
-	// TargetHash finds calls that act on the same thing.
-	TargetHash string
-	Decision   policy.Action
-	Since      time.Time // inclusive
-	Until      time.Time // exclusive
-	Limit      int
+	// SubjectHash finds calls that act on the same thing.
+	SubjectHash string
+	Decision    policy.Action
+	Since       time.Time // inclusive
+	Until       time.Time // exclusive
+	Limit       int
 }
 
 const (
@@ -116,7 +116,7 @@ func (f Filter) Matches(e Entry) bool {
 		return false
 	case f.ParamsHash != "" && e.ParamsHash != f.ParamsHash:
 		return false
-	case f.TargetHash != "" && e.TargetHash != f.TargetHash:
+	case f.SubjectHash != "" && e.SubjectHash != f.SubjectHash:
 		return false
 	case f.Decision != "" && e.Decision != f.Decision:
 		return false

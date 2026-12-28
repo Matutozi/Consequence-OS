@@ -78,7 +78,7 @@ type Engine struct {
 	levels     Levels
 	static     consequence.Static
 	allowBelow int
-	targets    Targets // see Target
+	subjects   Subjects // see Subject
 }
 
 // Option changes how an engine decides.
@@ -106,7 +106,7 @@ func NewEngine(rules []Rule, levels Levels, opts ...Option) (*Engine, error) {
 	if e.allowBelow < 0 || e.allowBelow > consequence.MaxScore {
 		return nil, fmt.Errorf("default_allow_below must be from 0 to %d, not %d", consequence.MaxScore, e.allowBelow)
 	}
-	if err := e.targets.validate(); err != nil {
+	if err := e.subjects.validate(); err != nil {
 		return nil, err
 	}
 	seen := make(map[string]bool, len(rules))

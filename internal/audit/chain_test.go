@@ -62,7 +62,7 @@ func TestChainHash(t *testing.T) {
 		"outcome": func(e *Entry) { e.Outcome = OutcomeBlocked },
 		"time":    func(e *Entry) { e.Time = e.Time.Add(time.Microsecond) },
 		"receipt": func(e *Entry) { e.ReceiptID = "rcpt_x" },
-		"target":  func(e *Entry) { e.TargetHash = "sha256:t" },
+		"subject": func(e *Entry) { e.SubjectHash = "sha256:t" },
 	}
 	for name, change := range changes {
 		c := e

@@ -43,8 +43,8 @@ type hashed struct {
 	PrevHash   string `json:"prev_hash"`
 	// Fields added after the chain shipped are omitempty, so an entry
 	// without them hashes exactly as it did before they existed.
-	Score      int    `json:"score,omitempty"`
-	TargetHash string `json:"target_hash,omitempty"`
+	Score       int    `json:"score,omitempty"`
+	SubjectHash string `json:"subject_hash,omitempty"`
 }
 
 // ChainHash returns the hash for e when it follows an entry whose hash is
@@ -56,7 +56,7 @@ func ChainHash(prev string, e Entry) (string, error) {
 		AgentID: e.AgentID, OwnerID: e.OwnerID, Tool: e.Tool, ParamsHash: e.ParamsHash,
 		Summary: e.Summary, Level: string(e.Level), Decision: string(e.Decision), Rule: e.Rule,
 		Outcome: string(e.Outcome), ApprovalID: e.ApprovalID, ReceiptID: e.ReceiptID,
-		Detail: e.Detail, PrevHash: prev, Score: e.Score, TargetHash: e.TargetHash,
+		Detail: e.Detail, PrevHash: prev, Score: e.Score, SubjectHash: e.SubjectHash,
 	})
 	if err != nil {
 		return "", err

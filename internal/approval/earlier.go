@@ -13,7 +13,7 @@ import (
 
 // History is the part of the store that lists audit entries. When the
 // service's Auditor is also a History, as every store is, approvers are
-// warned about earlier attempts at the same call or on the same target.
+// warned about earlier attempts at the same call or on the same subject.
 type History interface {
 	ListAudit(ctx context.Context, f audit.Filter) ([]audit.Entry, error)
 }
@@ -23,7 +23,7 @@ const UncheckedWarning = "couldn't check for an earlier attempt at this call, so
 
 // Attempt is an earlier try that may have happened, though nobody knows: at
 // the same call (same agent, tool and arguments), or at another call to the
-// tool by one of the owner's agents that acts on the same target.
+// tool by one of the owner's agents that acts on the same subject.
 type Attempt struct {
 	ApprovalID string // empty when a rule allowed it
 	ReceiptID  string // empty when it carried none
@@ -32,10 +32,10 @@ type Attempt struct {
 	// has no second entry: it is still running, or writing one failed, or
 	// it was sent before outcomes were recorded.
 	Recorded bool
-	// SameTarget names the arguments that were the same, e.g. "order_id",
+	// SameSubject names the arguments that were the same, e.g. "order_id",
 	// when others differed. Empty when every argument was the same.
-	SameTarget string
-	OtherAgent string // who made it, when it wasn't the agent asking now
+	SameSubject string
+	OtherAgent  string // who made it, when it wasn't the agent asking now
 }
 
 // Name is what the audit log calls the attempt by.
@@ -54,8 +54,8 @@ func (a Attempt) Name() string {
 func (a Attempt) Difference() string {
 	out := ""
 	switch {
-	case a.SameTarget != "":
-		out = "with the same " + a.SameTarget + " but different arguments"
+	case a.SameSubject != "":
+		out = "with the same " + a.SameSubject + " but different arguments"
 	case a.OtherAgent != "":
 		out = "with the same arguments"
 	}
@@ -76,7 +76,7 @@ func (a Attempt) Warning() string {
 }
 
 // EarlierAttempts returns the attempts, other than through a itself, that
-// may have happened, newest first: at a's exact call, and on a's target. It
+// may have happened, newest first: at a's exact call, and on a's subject. It
 // reads the newest audit.MaxLimit entries about each.
 func (s *Service) EarlierAttempts(ctx context.Context, a Approval) ([]Attempt, error) {
 	history, ok := s.audit.(History)
@@ -87,14 +87,14 @@ func (s *Service) EarlierAttempts(ctx context.Context, a Approval) ([]Attempt, e
 	if err != nil {
 		return nil, err
 	}
-	if a.TargetHash != "" {
+	if a.SubjectHash != "" {
 		// Any of the owner's agents: another one may have acted on the same
 		// thing. Never another owner's, whose calls this approver can't see.
-		onTarget, err := history.ListAudit(ctx, audit.Filter{OwnerID: a.OwnerID, Tool: a.Tool, TargetHash: a.TargetHash, Limit: audit.MaxLimit})
+		onSubject, err := history.ListAudit(ctx, audit.Filter{OwnerID: a.OwnerID, Tool: a.Tool, SubjectHash: a.SubjectHash, Limit: audit.MaxLimit})
 		if err != nil {
 			return nil, err
 		}
-		entries = append(entries, onTarget...)
+		entries = append(entries, onSubject...)
 		slices.SortStableFunc(entries, func(x, y audit.Entry) int { return cmp.Compare(y.Seq, x.Seq) })
 		entries = slices.CompactFunc(entries, func(x, y audit.Entry) bool { return x.ID == y.ID }) // one found both ways
 	}
@@ -134,7 +134,7 @@ func (s *Service) EarlierAttempts(ctx context.Context, a Approval) ([]Attempt, e
 				t.sent = true
 				t.attempt.ApprovalID, t.attempt.ReceiptID, t.attempt.At = e.ApprovalID, e.ReceiptID, e.Time
 				if e.ParamsHash != a.ParamsHash {
-					t.attempt.SameTarget = a.TargetArgs
+					t.attempt.SameSubject = a.SubjectArgs
 				}
 				if e.AgentID != a.AgentID {
 					t.attempt.OtherAgent = e.AgentID

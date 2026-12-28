@@ -85,7 +85,7 @@ func TestAudit(t *testing.T) {
 	forEachStore(t, func(t *testing.T, st Store) {
 		ctx := context.Background()
 		seed := []audit.Entry{
-			{Time: at, AgentID: "bot-a", OwnerID: "o", Tool: "records.delete", Decision: policy.ActionAllow, Outcome: audit.OutcomeForwarded, ReceiptID: "rcpt_1", Score: 80, ParamsHash: "sha256:one", TargetHash: "sha256:order"},
+			{Time: at, AgentID: "bot-a", OwnerID: "o", Tool: "records.delete", Decision: policy.ActionAllow, Outcome: audit.OutcomeForwarded, ReceiptID: "rcpt_1", Score: 80, ParamsHash: "sha256:one", SubjectHash: "sha256:order"},
 			{Time: at.Add(1 * time.Minute), AgentID: "bot-a", OwnerID: "o", Tool: "records.delete", Decision: policy.ActionAsk, Outcome: audit.OutcomeHeld, ApprovalID: "apr_1"},
 			{Time: at.Add(2 * time.Minute), AgentID: "bot-b", OwnerID: "o", Tool: "db.delete_users", Decision: policy.ActionDeny, Outcome: audit.OutcomeBlocked},
 			{Time: at.Add(3 * time.Minute), AgentID: "bot-b", OwnerID: "p", Tool: "notes.read", Decision: policy.ActionAllow, Outcome: audit.OutcomeForwarded},
@@ -112,9 +112,9 @@ func TestAudit(t *testing.T) {
 			{"since is inclusive", audit.Filter{Since: at.Add(2 * time.Minute)}, []string{"notes.read", "db.delete_users"}},
 			{"until is exclusive", audit.Filter{Until: at.Add(1 * time.Minute)}, []string{"records.delete"}},
 			{"by arguments", audit.Filter{ParamsHash: "sha256:one"}, []string{"records.delete"}},
-			{"by target", audit.Filter{TargetHash: "sha256:order"}, []string{"records.delete"}},
+			{"by subject", audit.Filter{SubjectHash: "sha256:order"}, []string{"records.delete"}},
 			{"by owner", audit.Filter{OwnerID: "p"}, []string{"notes.read"}},
-			{"by target, another owner's", audit.Filter{TargetHash: "sha256:order", OwnerID: "p"}, nil},
+			{"by subject, another owner's", audit.Filter{SubjectHash: "sha256:order", OwnerID: "p"}, nil},
 			{"combined", audit.Filter{AgentID: "bot-a", Decision: policy.ActionAsk}, []string{"records.delete"}},
 			{"limit", audit.Filter{Limit: 1}, []string{"notes.read"}},
 			{"no match", audit.Filter{AgentID: "nobody"}, nil},
@@ -180,8 +180,8 @@ func pendingApproval(id, hash string) approval.Approval {
 		ID: id, AgentID: "bot", OwnerID: "acme", Tool: "records.delete", ParamsHash: hash,
 		Summary: "records.delete with amount", Arguments: []byte(`{"amount":5000}`),
 		Level: policy.LevelIrreversible, Score: 80, Reasons: []string{"records.delete is listed as irreversible in the tools map."},
-		Why:        "amount is 5000, over the limit of 50",
-		TargetArgs: "order_id", TargetHash: "sha256:order",
+		Why:         "amount is 5000, over the limit of 50",
+		SubjectArgs: "order_id", SubjectHash: "sha256:order",
 		Rule: "bulk-deletes", Status: approval.StatusPending, CreatedAt: at,
 		Tokens: []approval.ApproverToken{
 			{Approver: "ada@acme.example", Hash: sha256.Sum256([]byte("ada-secret"))},
@@ -268,15 +268,15 @@ func TestApprovals(t *testing.T) {
 }
 
 // What a call acts on survives the round trip: a later warning depends on it.
-func TestApprovalKeepsItsTarget(t *testing.T) {
+func TestApprovalKeepsItsSubject(t *testing.T) {
 	forEachStore(t, func(t *testing.T, st Store) {
 		ctx := context.Background()
 		if err := st.CreateApproval(ctx, pendingApproval("apr_1", "h1")); err != nil {
 			t.Fatal(err)
 		}
 		a, err := st.GetApproval(ctx, "apr_1")
-		if err != nil || a.TargetArgs != "order_id" || a.TargetHash != "sha256:order" {
-			t.Errorf("target = %q %q, err = %v", a.TargetArgs, a.TargetHash, err)
+		if err != nil || a.SubjectArgs != "order_id" || a.SubjectHash != "sha256:order" {
+			t.Errorf("subject = %q %q, err = %v", a.SubjectArgs, a.SubjectHash, err)
 		}
 	})
 }
