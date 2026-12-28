@@ -59,6 +59,14 @@ tools:
   notes.read: read
   records.delete: irreversible
   purchase_order.confirm: irreversible
+  refunds.list: read
+  refund_order: irreversible
+
+# Which argument says what a call acts on. If an earlier attempt on the same
+# order may have gone through, the approver is warned, even when the agent
+# sends another refund ID this time.
+targets:
+  refund_order: [order_id]
 
 # Evaluated top to bottom; the first match wins. With no match, read tools
 # are allowed and everything else asks a human.

@@ -110,9 +110,13 @@ func (f Filter) Matches(e Entry) bool {
 	switch {
 	case f.AgentID != "" && e.AgentID != f.AgentID:
 		return false
+	case f.OwnerID != "" && e.OwnerID != f.OwnerID:
+		return false
 	case f.Tool != "" && e.Tool != f.Tool:
 		return false
 	case f.ParamsHash != "" && e.ParamsHash != f.ParamsHash:
+		return false
+	case f.TargetHash != "" && e.TargetHash != f.TargetHash:
 		return false
 	case f.Decision != "" && e.Decision != f.Decision:
 		return false

@@ -437,8 +437,17 @@ A tool call that goes ahead gets a second entry, naming the same receipt and app
 
 - **When in doubt, it's `unknown`.** A tool that reports an error may still have acted, for example when its backend did the work and the reply was lost. So a tool that clearly refused is `unknown` too: ConsequenceOS doesn't interpret the tool's text. A receipt refused as `already_used` is also `unknown`, because an earlier delivery of the same request may have run.
 - **No second entry means `unknown`.** The call may still be running, or writing the entry may have failed. A failed write is logged, and the agent still gets the tool's answer: the action may have happened, so it isn't reported as failed.
-- **Approvers are warned.** If an agent asks again for a call whose earlier attempt is `unknown` or has no second entry, the approval page (and `consequenced -approve`) says it may already have happened and names the earlier approval. It only warns. The new attempt's `held` and `forwarded` entries name the earlier approval in `detail`, so the two can be linked.
-- **What "the same call" means:** the same agent, tool and arguments. A retry with any argument changed isn't recognized.
+- **Approvers are warned.** If an agent asks again for a call whose earlier attempt is `unknown` or has no second entry, the approver is told it may already have happened, and which approval the earlier attempt had: on the approval page, by `consequenced -approve`, and in the question `stdio_ask_in_client` shows. It only warns. The new attempt's `held` and `forwarded` entries name the earlier approval in `detail`, so the two can be linked.
+- **What "the same call" means:** the same agent, tool and arguments. To also catch a retry with other arguments, name the ones that say what a call acts on in `targets`:
+
+  ```yaml
+  targets:
+    refund_order: [order_id]
+  ```
+
+  Now any earlier `refund_order` for the same `order_id`, by any of the owner's agents, is warned about, even with another refund ID or amount. The log keeps only a hash of the order's ID (`target_hash`). Someone who can read the log could still check a guess at a short ID, as they could with `params_hash`. A call without a value for its target is only compared exactly, and the server log says so. `consequenced -tools` lists targets that the tool's schema doesn't have.
+- **It can warn when nothing happened.** A tool that clearly refused is recorded as `unknown`, so the next attempt on the same order warns about it too.
+- **Calls a rule allows are never warned about,** since nobody is asked.
 - **Not covered:** reads, and the Claude Code hook, which never learns what came of a call.
 
 A warning doesn't stop an action from happening twice. For that, the tool needs an ID for the action: see [Make retries safe](docs/receivers.md#5-make-retries-safe).
@@ -621,6 +630,7 @@ One YAML file names everything, and secrets live in environment variables that t
 | `state_dir` | A directory for the file store, e.g. `~/.consequence`: absolute, or starting with `~/`. Set this or `database_url_env`, not both. With neither, everything is kept in memory |
 | `email` | `smtp_url_env` (e.g. `smtp://user:pass@smtp.example.com:587`, or `smtps://…:465`) and `from`. Without it, approver links go to the server log |
 | `allowed_origins` | Browser origins allowed to call `/mcp`. None by default |
+| `targets` | For each tool, the arguments that say what a call acts on, such as `refund_order: [order_id]`, so approvers are warned about an earlier attempt on the same thing. Exact tool names; paths such as `order.id` work, `*` doesn't. See [What came of a call](#what-came-of-a-call) |
 | `tools`, `rules` | The policy (see above) |
 
 Generate signing keys with `go run ./cmd/consequenced -genkeys`, or run `make env`, which writes all secrets to `.env`. Validate a config with `make check`.

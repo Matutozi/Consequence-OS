@@ -693,7 +693,8 @@ func TestToolsAndAcceptTool(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "local.yaml")
 	policy := strings.ReplaceAll(stdioPolicy, "STATE", filepath.Join(dir, "state")) +
-		"  - { name: secret-notes, tool: notes.read, when: { arg: options.note_id, op: eq, value: secret }, action: deny }\n"
+		"  - { name: secret-notes, tool: notes.read, when: { arg: options.note_id, op: eq, value: secret }, action: deny }\n" +
+		"targets: { records.delete: [ids.collection], refund_order: [order_id] }\n"
 	if err := os.WriteFile(path, []byte(policy), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -736,10 +737,14 @@ func TestToolsAndAcceptTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"stdio: sh " + script, "notes.read", "pinned", "records.delete",
-		`rule "secret-notes": notes.read has no argument options.note_id in its schema, so the rule never matches it; did you mean note_id?`} {
+		`rule "secret-notes": notes.read has no argument options.note_id in its schema, so the rule never matches it; did you mean note_id?`,
+		"targets: records.delete has no argument ids.collection in its schema, so an approver is warned only about identical earlier attempts; did you mean collection?"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("-tools: no %q in:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "targets: refund_order") {
+		t.Errorf("-tools warns about a target that is right:\n%s", out)
 	}
 
 	serverIs("-rug-pull")

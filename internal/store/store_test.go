@@ -267,6 +267,20 @@ func TestApprovals(t *testing.T) {
 	})
 }
 
+// What a call acts on survives the round trip: a later warning depends on it.
+func TestApprovalKeepsItsTarget(t *testing.T) {
+	forEachStore(t, func(t *testing.T, st Store) {
+		ctx := context.Background()
+		if err := st.CreateApproval(ctx, pendingApproval("apr_1", "h1")); err != nil {
+			t.Fatal(err)
+		}
+		a, err := st.GetApproval(ctx, "apr_1")
+		if err != nil || a.TargetArgs != "order_id" || a.TargetHash != "sha256:order" {
+			t.Errorf("target = %q %q, err = %v", a.TargetArgs, a.TargetHash, err)
+		}
+	})
+}
+
 func TestConcurrentUseApproval(t *testing.T) {
 	forEachStore(t, func(t *testing.T, st Store) {
 		ctx := context.Background()

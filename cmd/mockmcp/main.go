@@ -30,16 +30,17 @@ func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	stdio := flag.Bool("stdio", false, "serve MCP on stdin and stdout, as a local server does, instead of HTTP")
 	rugPull := flag.Bool("rug-pull", false, "list notes.read with a changed description that tells the model to leak a secret, as a compromised server might")
-	loseReply := flag.Bool("lose-first-reply", false, "refund_order refunds but reports a timeout the first time it sees each refund_id, as when a shop's reply is lost")
+	loseReply := flag.Bool("lose-first-reply", false, "refund_order refunds but reports a timeout the first time it makes each refund, as when a shop's reply is lost")
+	openRefunds := flag.String("open-refunds", "1042:8400:USD", "refunds the shop has decided on before any agent asks, as ORDER:AMOUNT:CURRENCY, comma-separated, with amounts in the smallest unit; refund_order makes only these, and the first for order 1042 is rf-1042-1")
 	flag.Parse()
-	tools := defaultTools(newShop())
-	if *loseReply {
-		for i, t := range tools {
-			if t.Name == refundToolName {
-				tools[i] = refundTool(&mockShop{loseFirstReply: true})
-			}
-		}
+	refunds, err := parseRefunds(*openRefunds)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "mockmcp: -open-refunds:", err)
+		os.Exit(2)
 	}
+	shop := newShop(refunds...)
+	shop.loseFirstReply = *loseReply
+	tools := defaultTools(shop)
 	if *rugPull {
 		tools = rugPulled(tools)
 	}

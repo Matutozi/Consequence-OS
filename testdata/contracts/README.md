@@ -9,6 +9,7 @@ Examples of the formats others build on, saved as they were when each version sh
 | `receipts/arguments.json` | The tool arguments both receipts cover |
 | `config/v1.yaml` | A version 1 server config using every setting the server reads |
 | `config/v1-local.yaml` | A version 1 config for the local modes (the Claude Code hook and `-stdio`) using every setting they read |
+| `config/v1-targets-local.yaml` | A version 1 config for the local modes with `targets`, added later |
 
 ## Rules
 

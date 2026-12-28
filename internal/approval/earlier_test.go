@@ -117,6 +117,10 @@ func TestEarlierAttemptsOnTheSameTarget(t *testing.T) {
 			but(fwd, func(e *audit.Entry) { e.ApprovalID, e.ReceiptID, e.ParamsHash = "", "", "sha256:b" }),
 			but(ok, func(e *audit.Entry) { e.ApprovalID, e.ReceiptID, e.ParamsHash = "", "", "sha256:b" }),
 		), "sent 2026-11-02T10:00:00Z", differ},
+		{"no receipts: two different calls are two attempts", with(
+			but(fwd, func(e *audit.Entry) { e.ApprovalID, e.ReceiptID, e.ParamsHash = "", "", "sha256:a" }),
+			but(fwd, func(e *audit.Entry) { e.ApprovalID, e.ReceiptID, e.ParamsHash = "", "", "sha256:b" }),
+		), "sent 2026-11-02T10:00:00Z, sent 2026-11-02T10:00:00Z", differ},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

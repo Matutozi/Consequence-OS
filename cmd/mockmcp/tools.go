@@ -89,6 +89,7 @@ func defaultTools(shop *mockShop) []tool {
 			Call: deleteRecords,
 		},
 		refundTool(shop),
+		refundListTool(shop),
 	}
 }
 

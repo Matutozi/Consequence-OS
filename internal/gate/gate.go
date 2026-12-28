@@ -143,6 +143,11 @@ type Result struct {
 	// declined or was approved. ApprovedBy names who approved it.
 	Approval   approval.Approval
 	ApprovedBy string
+	// Earlier lists the attempts at the call, or on the same target, that
+	// may already have happened, for an adapter that asks the person
+	// itself. EarlierUnchecked means looking for them failed.
+	Earlier          []approval.Attempt
+	EarlierUnchecked bool
 	// Reason says why an Invalid call was refused, in words for the agent.
 	Reason string
 	// ToolChanged means the upstream listed a definition of this tool
@@ -258,6 +263,13 @@ func (g *Gate) Decide(ctx context.Context, req Request) (*Result, error) {
 	entry.Score = decision.Consequence.Score
 	entry.Decision = decision.Action
 	entry.Rule = decision.Rule
+	target := g.engine.Target(req.Name, req.Args)
+	entry.TargetHash = target.Hash
+	if target.Args != "" && target.Hash == "" {
+		// Not a reason to stop the call: the tool may well refuse it.
+		g.log.Warn("the call has no value for its target, so only an identical earlier attempt is noticed",
+			"tool", req.Name, "target", target.Args)
+	}
 	res.Decision, res.Entry = decision, entry
 
 	if g.observe {
@@ -278,7 +290,7 @@ func (g *Gate) Decide(ctx context.Context, req Request) (*Result, error) {
 			res.Verdict = AskUser
 			return res, nil
 		}
-		if err := g.ask(ctx, req, res); err != nil {
+		if err := g.ask(ctx, req, res, target); err != nil {
 			release()
 			return nil, err
 		}
@@ -305,7 +317,7 @@ func (g *Gate) would(action policy.Action, invalid string) string {
 // ask opens or checks the approval for a call the policy holds for a human.
 // An approved call comes back Allowed, for one retry of the exact same call
 // (same agent, tool and argument hash).
-func (g *Gate) ask(ctx context.Context, req Request, res *Result) error {
+func (g *Gate) ask(ctx context.Context, req Request, res *Result, target policy.Target) error {
 	args := req.RawArgs
 	if len(args) == 0 || string(args) == "null" {
 		args = json.RawMessage("{}")
@@ -318,7 +330,7 @@ func (g *Gate) ask(ctx context.Context, req Request, res *Result) error {
 	check, err := g.approvals.Check(ctx, approval.Request{
 		AgentID: e.AgentID, OwnerID: e.OwnerID, Tool: e.Tool, ParamsHash: e.ParamsHash,
 		Summary: e.Summary, Arguments: canonical, Level: e.Level, Rule: e.Rule,
-		Score: e.Score, Reasons: res.call.Consequence.Reasons, Why: res.Decision.Why,
+		Score: e.Score, Reasons: res.call.Consequence.Reasons, Why: res.Decision.Why, Target: target,
 	})
 	if errors.Is(err, approval.ErrTooManyPending) {
 		// Refused, not held: holding it would email the approvers yet again.
@@ -335,11 +347,13 @@ func (g *Gate) ask(ctx context.Context, req Request, res *Result) error {
 	switch check.State {
 	case approval.StateApproved:
 		res.Verdict, res.ApprovedBy = Allowed, check.Approval.DecidedBy
-		res.Entry.Detail = g.follows(ctx, check.Approval)
+		g.lookEarlier(ctx, res)
+		res.Entry.Detail = follows(res.Earlier)
 	case approval.StateRejected:
 		res.finish(ctx, Declined, audit.OutcomeDeclined, "")
 	default: // StatePending
-		res.finish(ctx, Held, audit.OutcomeHeld, g.follows(ctx, check.Approval))
+		g.lookEarlier(ctx, res)
+		res.finish(ctx, Held, audit.OutcomeHeld, follows(res.Earlier))
 	}
 	return nil
 }

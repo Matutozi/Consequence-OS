@@ -752,7 +752,7 @@ func (c *Config) NewEngine() (*policy.Engine, error) {
 	if err := c.checkRuleAgents(); err != nil {
 		return nil, err
 	}
-	var opts []policy.Option
+	opts := []policy.Option{policy.WithTargets(c.Targets)}
 	if c.DefaultAllowBelow != nil {
 		opts = append(opts, policy.AllowBelow(*c.DefaultAllowBelow))
 	}

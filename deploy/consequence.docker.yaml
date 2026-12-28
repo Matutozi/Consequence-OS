@@ -48,6 +48,12 @@ tools:
   notes.read: read
   records.delete: irreversible
   purchase_order.confirm: irreversible
+  refunds.list: read
+  refund_order: irreversible
+
+# Which argument says what a call acts on; see consequence.yaml.
+targets:
+  refund_order: [order_id]
 
 # Evaluated top to bottom; the first match wins. With no match, read tools
 # are allowed and everything else asks a human.

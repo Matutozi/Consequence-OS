@@ -105,7 +105,7 @@ func (a Approval) AuditEntry(at time.Time, outcome audit.Outcome, detail string)
 	return audit.Entry{
 		Time: at, AgentID: a.AgentID, OwnerID: a.OwnerID, Tool: a.Tool,
 		ParamsHash: a.ParamsHash, Summary: a.Summary, Level: a.Level, Score: a.Score, Decision: policy.ActionAsk,
-		Rule: a.Rule, Outcome: outcome, ApprovalID: a.ID, Detail: detail,
+		Rule: a.Rule, Outcome: outcome, ApprovalID: a.ID, Detail: detail, TargetHash: a.TargetHash,
 	}
 }
 
@@ -143,8 +143,8 @@ type Request struct {
 	Score      int
 	Reasons    []string
 	Rule       string
-	Why        string // see policy.Decision
-	Target     policy.Target
+	Why        string        // see policy.Decision
+	Target     policy.Target // what the call acts on, to find earlier attempts
 }
 
 // State is the answer to "may this held call go through now?".
@@ -294,6 +294,8 @@ func (s *Service) open(ctx context.Context, req Request, now time.Time) (Approva
 		Reasons:    req.Reasons,
 		Rule:       req.Rule,
 		Why:        req.Why,
+		TargetArgs: req.Target.Args,
+		TargetHash: req.Target.Hash,
 		Status:     StatusPending,
 		CreatedAt:  now,
 	}
