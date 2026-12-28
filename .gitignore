@@ -22,7 +22,7 @@ __pycache__/
 
 # Local media/presentation production tooling
 /scripts/generate-pitch-deck.mjs
-/scripts/record-hackathon-demo.js
+/scripts/record-*.js
 
 # Repository sponsorship metadata
 /.github/FUNDING.yml
