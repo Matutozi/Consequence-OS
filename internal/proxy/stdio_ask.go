@@ -180,6 +180,9 @@ func (s *stdio) applyAnswer(ctx context.Context, approvals *approval.Service, ms
 	return false
 }
 
+// maxWarnings is how many earlier attempts a question names.
+const maxWarnings = 3
+
 // askInClient answers a held call with a question for the person, if the
 // options and the client allow it. It reports whether it did.
 func (s *stdio) askInClient(msg message, call toolCall, res *gate.Result) bool {
@@ -207,6 +210,17 @@ func (s *stdio) askInClient(msg message, call toolCall, res *gate.Result) bool {
 	}
 	if args != "" && args != "{}" {
 		question += " Arguments: " + args
+	}
+	// Last, so it's nearest the answer. A warning only, as on the approval page.
+	if res.EarlierUnchecked {
+		question += " WARNING: " + approval.UncheckedWarning
+	}
+	for i, at := range res.Earlier {
+		if i == maxWarnings {
+			question += fmt.Sprintf(" And %d more.", len(res.Earlier)-maxWarnings)
+			break
+		}
+		question += " WARNING: " + at.Warning()
 	}
 	s.client.writeJSON(map[string]any{"jsonrpc": "2.0", "id": msg.id, "result": map[string]any{
 		"resultType": "input_required",

@@ -9,6 +9,7 @@ import (
 
 	"github.com/matutozi/consequence-os/internal/audit"
 	"github.com/matutozi/consequence-os/internal/store"
+	"github.com/matutozi/consequence-os/pkg/verify"
 )
 
 func askInClient(o *StdioOptions) { o.AskInClient = true }
@@ -171,6 +172,39 @@ func TestAskInClient(t *testing.T) {
 			t.Errorf("the server's own state was changed:\n%s", got)
 		}
 	})
+}
+
+// The question in the client warns as the approval page does.
+func TestAskInClientWarnsAboutAnEarlierAttempt(t *testing.T) {
+	f := newStdioFixture(t, askInClient)
+	const args = `{"collection":"logs_1","amount":5000}`
+	seed := func(e audit.Entry) {
+		t.Helper()
+		st, err := store.OpenFile(f.stateDir, store.FileOptions{LockTimeout: 5 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		e.Time, e.AgentID, e.OwnerID, e.Tool, e.Outcome = time.Now(), "local", "local", "records.delete", audit.OutcomeForwarded
+		if _, err := st.AppendAudit(context.Background(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.send(modernCall(1, "records.delete", args, formCaps, ""))
+	msg, _ := question(t, f.recv())
+	if strings.Contains(msg, "may already have happened") {
+		t.Errorf("the first question warns: %q", msg)
+	}
+	hash, err := verify.ParamsHash([]byte(args))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(audit.Entry{ParamsHash: hash, ApprovalID: "apr_earlier"})
+	f.send(modernCall(2, "records.delete", args, formCaps, ""))
+	msg, _ = question(t, f.recv())
+	if !strings.Contains(msg, "may already have happened") || !strings.Contains(msg, "apr_earlier") {
+		t.Errorf("the question doesn't warn: %q", msg)
+	}
 }
 
 func TestAskState(t *testing.T) {

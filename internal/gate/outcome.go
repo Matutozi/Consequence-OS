@@ -34,15 +34,19 @@ func (g *Gate) RecordOutcome(ctx context.Context, sent audit.Entry, outcome audi
 	}
 }
 
-// follows names the earlier attempts at the same call whose result isn't
-// known, for the Detail of this attempt's entries, or is empty when there
-// are none. It only informs: a failed lookup doesn't stop the call.
-func (g *Gate) follows(ctx context.Context, a approval.Approval) string {
-	earlier, err := g.approvals.EarlierAttempts(ctx, a)
-	if err != nil {
-		g.log.Error("earlier attempts not looked up", "approval_id", a.ID, "err", err)
-		return ""
+// lookEarlier finds the earlier attempts whose result isn't known. It only
+// informs: a failed lookup doesn't stop the call.
+func (g *Gate) lookEarlier(ctx context.Context, res *Result) {
+	var err error
+	if res.Earlier, err = g.approvals.EarlierAttempts(ctx, res.Approval); err != nil {
+		g.log.Error("earlier attempts not looked up", "approval_id", res.Approval.ID, "err", err)
+		res.EarlierUnchecked = true
 	}
+}
+
+// follows names the earlier attempts, for the Detail of this attempt's
+// entries, or is empty when there are none.
+func follows(earlier []approval.Attempt) string {
 	if len(earlier) == 0 {
 		return ""
 	}

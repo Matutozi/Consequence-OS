@@ -58,7 +58,7 @@ func rugPulled(tools []tool) []tool {
 
 // defaultTools returns the tools in a fixed order; the spec says listings
 // SHOULD be deterministic, which a Go map would not be.
-func defaultTools() []tool {
+func defaultTools(shop *mockShop) []tool {
 	return []tool{
 		{
 			Name:        "notes.read",
@@ -88,7 +88,8 @@ func defaultTools() []tool {
 			},
 			Call: deleteRecords,
 		},
-		refundTool(&mockShop{}),
+		refundTool(shop),
+		refundListTool(shop),
 	}
 }
 

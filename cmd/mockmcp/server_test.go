@@ -42,7 +42,7 @@ type decoded struct {
 }
 
 func TestServer(t *testing.T) {
-	srv := NewServer(defaultTools(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := NewServer(defaultTools(newShop()), slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	tests := []struct {
 		name       string
@@ -99,7 +99,7 @@ func TestServer(t *testing.T) {
 			wantStatus: 200,
 			check: func(t *testing.T, r map[string]any) {
 				tools := r["tools"].([]any)
-				if len(tools) != 3 {
+				if len(tools) != 4 {
 					t.Fatalf("got %d tools", len(tools))
 				}
 				if _, has := r["resultType"]; has {

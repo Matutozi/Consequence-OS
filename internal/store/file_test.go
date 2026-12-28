@@ -139,7 +139,7 @@ func TestJournalKeepsEveryField(t *testing.T) {
 		ID: "aud_1", Time: at, AgentID: "bot", OwnerID: "o", Tool: "records.delete", ParamsHash: "sha256:p",
 		Summary: "records.delete with amount", Level: policy.LevelIrreversible, Score: 80, Decision: policy.ActionAsk,
 		Rule: "bulk-deletes", Outcome: audit.OutcomeForwarded, ApprovalID: "apr_1", ReceiptID: "rcpt_1",
-		Detail: "d", Seq: 7, PrevHash: "sha256:prev", Hash: "sha256:h",
+		Detail: "d", SubjectHash: "sha256:t", Seq: 7, PrevHash: "sha256:prev", Hash: "sha256:h",
 	}
 	u := policy.UsageRecord{AgentID: "bot", Tool: "records.*", At: at, Values: map[string]float64{"amount": 12.5}}
 	for _, v := range []any{a, e, u} {

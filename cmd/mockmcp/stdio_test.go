@@ -17,7 +17,7 @@ func TestServeStdio(t *testing.T) {
 			`"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`,
 	}, "\n") + "\n"
 	var out strings.Builder
-	if err := serveStdio(strings.NewReader(in), &out, NewServer(defaultTools(), slog.New(slog.NewTextHandler(io.Discard, nil)))); err != nil {
+	if err := serveStdio(strings.NewReader(in), &out, NewServer(defaultTools(newShop()), slog.New(slog.NewTextHandler(io.Discard, nil)))); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")

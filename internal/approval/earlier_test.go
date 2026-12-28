@@ -11,6 +11,7 @@ import (
 
 	"github.com/matutozi/consequence-os/internal/approval"
 	"github.com/matutozi/consequence-os/internal/audit"
+	"github.com/matutozi/consequence-os/internal/policy"
 	"github.com/matutozi/consequence-os/internal/store"
 )
 
@@ -68,6 +69,92 @@ func TestEarlierAttempts(t *testing.T) {
 			}
 			if strings.Join(names, ", ") != tt.want {
 				t.Errorf("earlier attempts = %v, want %q", names, tt.want)
+			}
+		})
+	}
+}
+
+// An attempt on the same thing counts, even with other arguments or from
+// another of the owner's agents.
+func TestEarlierAttemptsOnTheSameSubject(t *testing.T) {
+	base := audit.Entry{AgentID: "support-bot", OwnerID: "acme", Tool: "records.delete", ParamsHash: "sha256:other",
+		SubjectHash: "sha256:order-1042", ApprovalID: "apr_1", ReceiptID: "rcpt_1"}
+	with := func(changes ...func(*audit.Entry)) (out []audit.Entry) {
+		for _, change := range changes {
+			e := base
+			change(&e)
+			out = append(out, e)
+		}
+		return out
+	}
+	outcome := func(o audit.Outcome) func(*audit.Entry) { return func(e *audit.Entry) { e.Outcome = o } }
+	but := func(o audit.Outcome, change func(*audit.Entry)) func(*audit.Entry) {
+		return func(e *audit.Entry) { e.Outcome = o; change(e) }
+	}
+	const fwd, ok, not, unk = audit.OutcomeForwarded, audit.OutcomeSucceeded, audit.OutcomeNotDone, audit.OutcomeUnknown
+	const differ = "the same order_id but different arguments"
+	tests := []struct {
+		name string
+		log  []audit.Entry
+		want string // names, newest first
+		page string // on the page
+	}{
+		{"unknown", with(outcome(fwd), outcome(unk)), "approval apr_1", differ},
+		{"no second entry", with(outcome(fwd)), "approval apr_1", differ},
+		{"succeeded: a second one is meant", with(outcome(fwd), outcome(ok)), "", ""},
+		{"not done", with(outcome(fwd), outcome(not)), "", ""},
+		{"held or declined, never sent", with(outcome(audit.OutcomeHeld), outcome(audit.OutcomeDeclined)), "", ""},
+		{"another agent of this owner", with(but(fwd, func(e *audit.Entry) { e.AgentID = "billing-bot" })), "approval apr_1", "from the agent billing-bot"},
+		{"another owner's agent", with(but(fwd, func(e *audit.Entry) { e.OwnerID, e.AgentID = "globex", "globex-bot" })), "", ""},
+		{"another tool", with(but(fwd, func(e *audit.Entry) { e.Tool = "records.move" })), "", ""},
+		{"another subject", with(but(fwd, func(e *audit.Entry) { e.SubjectHash = "sha256:order-1043" })), "", ""},
+		{"no subject", with(but(fwd, func(e *audit.Entry) { e.SubjectHash = "" })), "", ""},
+		{"these arguments too: named once", with(but(fwd, func(e *audit.Entry) { e.ParamsHash = "sha256:5000" })), "approval apr_1", "result was recorded"},
+		// With no receipt or approval to go by, one call's success must not
+		// settle another call's attempt.
+		{"no receipts: another call's success settles nothing", with(
+			but(fwd, func(e *audit.Entry) { e.ApprovalID, e.ReceiptID, e.ParamsHash = "", "", "sha256:a" }),
+			but(fwd, func(e *audit.Entry) { e.ApprovalID, e.ReceiptID, e.ParamsHash = "", "", "sha256:b" }),
+			but(ok, func(e *audit.Entry) { e.ApprovalID, e.ReceiptID, e.ParamsHash = "", "", "sha256:b" }),
+		), "sent 2026-11-02T10:00:00Z", differ},
+		{"no receipts: two different calls are two attempts", with(
+			but(fwd, func(e *audit.Entry) { e.ApprovalID, e.ReceiptID, e.ParamsHash = "", "", "sha256:a" }),
+			but(fwd, func(e *audit.Entry) { e.ApprovalID, e.ReceiptID, e.ParamsHash = "", "", "sha256:b" }),
+		), "sent 2026-11-02T10:00:00Z, sent 2026-11-02T10:00:00Z", differ},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			for _, entry := range tt.log {
+				entry.Time = *e.clock
+				if _, err := e.store.AppendAudit(context.Background(), entry); err != nil {
+					t.Fatal(err)
+				}
+			}
+			req := request("5000")
+			req.Subject = policy.Subject{Args: "order_id", Hash: "sha256:order-1042"}
+			a := e.check(t, req).Approval
+			got, err := e.svc.EarlierAttempts(context.Background(), a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, at := range got {
+				names = append(names, at.Name())
+			}
+			if strings.Join(names, ", ") != tt.want {
+				t.Errorf("earlier attempts = %v, want %q", names, tt.want)
+			}
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /approvals/{id}", approval.NewHandlers(e.svc, slog.New(slog.DiscardHandler)).Page)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/approvals/"+a.ID+"?token="+e.token(t, a.ID), nil))
+			body := rec.Body.String()
+			if warned := strings.Contains(body, "This may already have happened"); warned != (tt.want != "") || !strings.Contains(body, tt.page) {
+				t.Errorf("warned = %v, want %q on the page:\n%s", warned, tt.page, body)
+			}
+			if !strings.Contains(body, `value="approve"`) {
+				t.Error("the approver can't decide")
 			}
 		})
 	}

@@ -95,7 +95,7 @@ func printTools(ctx context.Context, out io.Writer, cfg *config.Config, server s
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	if warnings := schemaWarnings(cfg.Rules, pins); len(warnings) > 0 {
+	if warnings := append(schemaWarnings(cfg.Rules, pins), subjectWarnings(cfg.Subjects, pins)...); len(warnings) > 0 {
 		fmt.Fprintln(out)
 		printWarningList(out, warnings)
 	}
@@ -148,6 +148,31 @@ func schemaWarnings(rules []policy.Rule, pins []toolpin.Pin) []string {
 			}
 			w := fmt.Sprintf("rule %q: %s has no argument %s in its schema, so the rule never matches it", r.Name, strings.Join(names, ", "), arg)
 			if alt := similarPaths(schemas, arg); len(alt) > 0 {
+				w += "; did you mean " + strings.Join(alt, " or ") + "?"
+			}
+			warnings = append(warnings, w)
+		}
+	}
+	return warnings
+}
+
+// subjectWarnings finds subjects that name an argument the pinned tool
+// doesn't have. Earlier attempts with other arguments would go unnoticed.
+func subjectWarnings(subjects policy.Subjects, pins []toolpin.Pin) []string {
+	var warnings []string
+	for _, p := range pins {
+		var def struct {
+			InputSchema any `json:"inputSchema"`
+		}
+		if json.Unmarshal(p.Definition, &def) != nil {
+			continue
+		}
+		for _, arg := range subjects[p.Tool] {
+			if toolpin.Has(def.InputSchema, arg) {
+				continue
+			}
+			w := fmt.Sprintf("subjects: %s has no argument %s in its schema, so an approver is warned only about identical earlier attempts", p.Tool, arg)
+			if alt := similarPaths([]any{def.InputSchema}, arg); len(alt) > 0 {
 				w += "; did you mean " + strings.Join(alt, " or ") + "?"
 			}
 			warnings = append(warnings, w)
