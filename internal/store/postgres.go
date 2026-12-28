@@ -137,10 +137,10 @@ func (p *Postgres) AppendAudit(ctx context.Context, e audit.Entry) (audit.Entry,
 		}
 		return tx.QueryRow(ctx, `INSERT INTO audit_entries
 			(id, time, agent_id, owner_id, tool, params_hash, summary, level, decision, rule, outcome,
-			 approval_id, receipt_id, detail, prev_hash, hash, score)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING seq`,
+			 approval_id, receipt_id, detail, prev_hash, hash, score, subject_hash)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING seq`,
 			e.ID, e.Time, e.AgentID, e.OwnerID, e.Tool, e.ParamsHash, e.Summary, string(e.Level), string(e.Decision),
-			e.Rule, string(e.Outcome), e.ApprovalID, e.ReceiptID, e.Detail, e.PrevHash, e.Hash, e.Score).Scan(&e.Seq)
+			e.Rule, string(e.Outcome), e.ApprovalID, e.ReceiptID, e.Detail, e.PrevHash, e.Hash, e.Score, e.SubjectHash).Scan(&e.Seq)
 	})
 	if err != nil {
 		return audit.Entry{}, fmt.Errorf("postgres: append audit: %w", err)
@@ -149,13 +149,13 @@ func (p *Postgres) AppendAudit(ctx context.Context, e audit.Entry) (audit.Entry,
 }
 
 const auditColumns = `seq, id, time, agent_id, owner_id, tool, params_hash, summary, level, decision, rule,
-	outcome, approval_id, receipt_id, detail, prev_hash, hash, score`
+	outcome, approval_id, receipt_id, detail, prev_hash, hash, score, subject_hash`
 
 func scanAudit(row pgx.Row) (audit.Entry, error) {
 	var e audit.Entry
 	var level, decision, outcome string
 	err := row.Scan(&e.Seq, &e.ID, &e.Time, &e.AgentID, &e.OwnerID, &e.Tool, &e.ParamsHash, &e.Summary,
-		&level, &decision, &e.Rule, &outcome, &e.ApprovalID, &e.ReceiptID, &e.Detail, &e.PrevHash, &e.Hash, &e.Score)
+		&level, &decision, &e.Rule, &outcome, &e.ApprovalID, &e.ReceiptID, &e.Detail, &e.PrevHash, &e.Hash, &e.Score, &e.SubjectHash)
 	if err != nil {
 		return audit.Entry{}, err
 	}
@@ -270,11 +270,17 @@ func (p *Postgres) ListAudit(ctx context.Context, f audit.Filter) ([]audit.Entry
 	if f.AgentID != "" {
 		add("agent_id = $%d", f.AgentID)
 	}
+	if f.OwnerID != "" {
+		add("owner_id = $%d", f.OwnerID)
+	}
 	if f.Tool != "" {
 		add("tool = $%d", f.Tool)
 	}
 	if f.ParamsHash != "" {
 		add("params_hash = $%d", f.ParamsHash)
+	}
+	if f.SubjectHash != "" {
+		add("subject_hash = $%d", f.SubjectHash)
 	}
 	if f.Decision != "" {
 		add("decision = $%d", string(f.Decision))
@@ -313,17 +319,18 @@ func (p *Postgres) ListAudit(ctx context.Context, f audit.Filter) ([]audit.Entry
 // --- approvals ---
 
 const approvalColumns = `id, agent_id, owner_id, tool, params_hash, summary, arguments, level, rule,
-	status, created_at, decided_at, decided_by, valid_until, used_at, expires_at, score, reasons, why`
+	status, created_at, decided_at, decided_by, valid_until, used_at, expires_at, score, reasons, why, subject_args, subject_hash`
 
 // CreateApproval implements approval.Repository.
 func (p *Postgres) CreateApproval(ctx context.Context, a approval.Approval) error {
 	return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO approvals
 			(id, agent_id, owner_id, tool, params_hash, summary, arguments, level, rule, status, created_at, expires_at,
-			 score, reasons, why)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+			 score, reasons, why, subject_args, subject_hash)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
 			a.ID, a.AgentID, a.OwnerID, a.Tool, a.ParamsHash, a.Summary, string(a.Arguments),
-			string(a.Level), a.Rule, string(a.Status), a.CreatedAt, nullTime(a.ExpiresAt), a.Score, reasonsJSON(a.Reasons), a.Why)
+			string(a.Level), a.Rule, string(a.Status), a.CreatedAt, nullTime(a.ExpiresAt), a.Score, reasonsJSON(a.Reasons), a.Why,
+			a.SubjectArgs, a.SubjectHash)
 		if err != nil {
 			return fmt.Errorf("postgres: create approval: %w", err)
 		}
@@ -426,7 +433,8 @@ func (p *Postgres) scanApproval(ctx context.Context, row pgx.Row) (approval.Appr
 	var decidedAt, validUntil, usedAt, expiresAt *time.Time // pointers, because these columns can be NULL
 	var reasons []byte
 	err := row.Scan(&a.ID, &a.AgentID, &a.OwnerID, &a.Tool, &a.ParamsHash, &a.Summary, &args, &level, &a.Rule,
-		&status, &a.CreatedAt, &decidedAt, &a.DecidedBy, &validUntil, &usedAt, &expiresAt, &a.Score, &reasons, &a.Why)
+		&status, &a.CreatedAt, &decidedAt, &a.DecidedBy, &validUntil, &usedAt, &expiresAt, &a.Score, &reasons, &a.Why,
+		&a.SubjectArgs, &a.SubjectHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return approval.Approval{}, approval.ErrNotFound
 	}

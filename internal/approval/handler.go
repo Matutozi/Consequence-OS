@@ -301,9 +301,9 @@ var pageTemplate = template.Must(template.New("approval").Parse(`<!doctype html>
 
   {{if .Earlier}}
   <div class="warning" role="note">
-    <strong>This may already have happened.</strong> The agent made this exact call before, and an earlier attempt may have gone through:
-    <ul>{{range .Earlier}}<li>{{if .ApprovalID}}Approval {{.ApprovalID}}, sent{{else}}Sent{{end}} {{.At.UTC.Format "15:04 MST, 2 Jan 2006"}}: {{if .Recorded}}its result is unknown{{else}}no result was recorded{{end}}.</li>{{end}}</ul>
-    Check before you approve. Approving lets the agent do it again.
+    <strong>This may already have happened.</strong> An earlier attempt may have gone through:
+    <ul>{{range .Earlier}}<li>{{if .ApprovalID}}Approval {{.ApprovalID}}, sent{{else}}Sent{{end}} {{.At.UTC.Format "15:04 MST, 2 Jan 2006"}}{{with .Difference}}, {{.}}{{end}}: {{if .Recorded}}its result is unknown{{else}}no result was recorded{{end}}.</li>{{end}}</ul>
+    Check before you approve. Approving may let it happen twice.
   </div>
   {{else if .Unchecked}}
   <p class="warning">Couldn't check for an earlier attempt at this call, so it may already have happened. Check before you approve.</p>

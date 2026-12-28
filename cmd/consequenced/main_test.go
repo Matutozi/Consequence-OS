@@ -621,51 +621,67 @@ func TestStdioAndApprove(t *testing.T) {
 	}
 }
 
-// -approve warns when an earlier attempt at the call may have happened, as
-// the approval page does, and still lets the person approve.
+// -approve warns when an earlier attempt at the call, or on the same order,
+// may have happened, as the approval page does, and still lets the person
+// approve. The agent of the second row starts over and makes up an ID: the
+// approver is warned, approves anyway, and the shop refuses the ID.
 func TestApproveWarnsAboutAnEarlierAttempt(t *testing.T) {
 	mock := buildMock(t)
-	dir := t.TempDir()
-	path := filepath.Join(dir, "local.yaml")
-	if err := os.WriteFile(path, []byte(strings.ReplaceAll(stdioPolicy, "STATE", filepath.Join(dir, "state"))), 0o600); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name, secondID, wantWarning, wantAnswer string
+	}{
+		{"the same call", "rf-1042-1", "The result of an earlier attempt isn't known", "may or may not have been made"}, // a new shop process, so it's lost again
+		{"starts over, with a made-up ID", "rf-my-own", "the same order_id but different arguments", "isn't in the shop's records"},
 	}
-	t.Cleanup(func() {
-		stdin, stderr, openTerminal = os.Stdin, os.Stderr, func() (io.ReadWriteCloser, error) { return os.OpenFile("/dev/tty", os.O_RDWR, 0) }
-	})
-	const refund = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"refund_order","arguments":{"refund_id":"rf-1","order_id":"1042","amount":8400,"currency":"USD"}}}`
-	attempt := func() string {
-		t.Helper()
-		stdin, stderr = strings.NewReader(refund+"\n"), &bytes.Buffer{}
-		var out bytes.Buffer
-		if err := run(context.Background(), []string{"-config", path, "-stdio", "--", mock, "-stdio", "-lose-first-reply"}, &out); err != nil {
-			t.Fatalf("-stdio: %v\n%s", err, stderr)
-		}
-		return out.String()
-	}
-	approve := func(out string) (id, shown string) {
-		t.Helper()
-		id = regexp.MustCompile(`apr_[0-9a-f]+`).FindString(out)
-		if id == "" {
-			t.Fatalf("not held: %s", out)
-		}
-		openTerminal = func() (io.ReadWriteCloser, error) { return &fakeTerminal{Reader: strings.NewReader("yes\n")}, nil }
-		var shownOut bytes.Buffer
-		if err := run(context.Background(), []string{"-config", path, "-approve", id}, &shownOut); err != nil {
-			t.Fatal(err)
-		}
-		return id, shownOut.String()
-	}
-	first, shown := approve(attempt())
-	if strings.Contains(shown, "WARNING") {
-		t.Errorf("the first attempt warns: %s", shown)
-	}
-	if out := attempt(); !strings.Contains(out, "may or may not have been made") {
-		t.Fatalf("first attempt: %s", out)
-	}
-	_, shown = approve(attempt())
-	if !strings.Contains(shown, "may already have happened") || !strings.Contains(shown, first) || !strings.Contains(shown, "Approved") {
-		t.Errorf("the second approval doesn't warn about %s: %s", first, shown)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "local.yaml")
+			cfg := strings.ReplaceAll(stdioPolicy, "STATE", filepath.Join(dir, "state")) + "subjects: { refund_order: [order_id] }\n"
+			if err := os.WriteFile(path, []byte(cfg), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				stdin, stderr, openTerminal = os.Stdin, os.Stderr, func() (io.ReadWriteCloser, error) { return os.OpenFile("/dev/tty", os.O_RDWR, 0) }
+			})
+			attempt := func(refundID string) string {
+				t.Helper()
+				refund := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"refund_order","arguments":{"refund_id":"` + refundID + `","order_id":"1042","amount":8400,"currency":"USD"}}}`
+				stdin, stderr = strings.NewReader(refund+"\n"), &bytes.Buffer{}
+				var out bytes.Buffer
+				if err := run(context.Background(), []string{"-config", path, "-stdio", "--", mock, "-stdio", "-lose-first-reply"}, &out); err != nil {
+					t.Fatalf("-stdio: %v\n%s", err, stderr)
+				}
+				return out.String()
+			}
+			approve := func(out string) (id, shown string) {
+				t.Helper()
+				id = regexp.MustCompile(`apr_[0-9a-f]+`).FindString(out)
+				if id == "" {
+					t.Fatalf("not held: %s", out)
+				}
+				openTerminal = func() (io.ReadWriteCloser, error) { return &fakeTerminal{Reader: strings.NewReader("yes\n")}, nil }
+				var shownOut bytes.Buffer
+				if err := run(context.Background(), []string{"-config", path, "-approve", id}, &shownOut); err != nil {
+					t.Fatal(err)
+				}
+				return id, shownOut.String()
+			}
+			first, shown := approve(attempt("rf-1042-1"))
+			if strings.Contains(shown, "WARNING") {
+				t.Errorf("the first attempt warns: %s", shown)
+			}
+			if out := attempt("rf-1042-1"); !strings.Contains(out, "may or may not have been made") {
+				t.Fatalf("first attempt: %s", out)
+			}
+			_, shown = approve(attempt(tt.secondID))
+			if !strings.Contains(shown, "may already have happened") || !strings.Contains(shown, tt.wantWarning) || !strings.Contains(shown, first) || !strings.Contains(shown, "Approved") {
+				t.Errorf("the second approval doesn't warn (%q, naming %s): %s", tt.wantWarning, first, shown)
+			}
+			if out := attempt(tt.secondID); !strings.Contains(out, tt.wantAnswer) {
+				t.Errorf("second attempt: %s, want %q", out, tt.wantAnswer)
+			}
+		})
 	}
 }
 
@@ -677,7 +693,8 @@ func TestToolsAndAcceptTool(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "local.yaml")
 	policy := strings.ReplaceAll(stdioPolicy, "STATE", filepath.Join(dir, "state")) +
-		"  - { name: secret-notes, tool: notes.read, when: { arg: options.note_id, op: eq, value: secret }, action: deny }\n"
+		"  - { name: secret-notes, tool: notes.read, when: { arg: options.note_id, op: eq, value: secret }, action: deny }\n" +
+		"subjects: { records.delete: [ids.collection], refund_order: [order_id] }\n"
 	if err := os.WriteFile(path, []byte(policy), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -720,10 +737,14 @@ func TestToolsAndAcceptTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"stdio: sh " + script, "notes.read", "pinned", "records.delete",
-		`rule "secret-notes": notes.read has no argument options.note_id in its schema, so the rule never matches it; did you mean note_id?`} {
+		`rule "secret-notes": notes.read has no argument options.note_id in its schema, so the rule never matches it; did you mean note_id?`,
+		"subjects: records.delete has no argument ids.collection in its schema, so an approver is warned only about identical earlier attempts; did you mean collection?"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("-tools: no %q in:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "subjects: refund_order") {
+		t.Errorf("-tools warns about a subject that is right:\n%s", out)
 	}
 
 	serverIs("-rug-pull")

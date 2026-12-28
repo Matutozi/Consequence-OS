@@ -76,13 +76,17 @@ type Approval struct {
 	Reasons    []string        `json:"reasons,omitempty"` // why it scored that, shown to the approver
 	Rule       string          `json:"rule"`
 	Why        string          `json:"why,omitempty"` // which size made it ask, shown to approvers only
-	Status     Status          `json:"status"`
-	CreatedAt  time.Time       `json:"created_at"`
-	ExpiresAt  time.Time       `json:"expires_at"` // a decision must come before this
-	DecidedAt  time.Time       `json:"decided_at,omitempty"`
-	DecidedBy  string          `json:"decided_by,omitempty"`
-	ValidUntil time.Time       `json:"valid_until,omitempty"` // set when approved
-	UsedAt     time.Time       `json:"used_at,omitempty"`
+	// SubjectArgs names the arguments that say what the call acts on, and
+	// SubjectHash is a hash of their values. See policy.Subject.
+	SubjectArgs string    `json:"subject_args,omitempty"`
+	SubjectHash string    `json:"subject_hash,omitempty"`
+	Status      Status    `json:"status"`
+	CreatedAt   time.Time `json:"created_at"`
+	ExpiresAt   time.Time `json:"expires_at"` // a decision must come before this
+	DecidedAt   time.Time `json:"decided_at,omitempty"`
+	DecidedBy   string    `json:"decided_by,omitempty"`
+	ValidUntil  time.Time `json:"valid_until,omitempty"` // set when approved
+	UsedAt      time.Time `json:"used_at,omitempty"`
 }
 
 // Expired reports whether an approved call's retry window has passed.
@@ -101,7 +105,7 @@ func (a Approval) AuditEntry(at time.Time, outcome audit.Outcome, detail string)
 	return audit.Entry{
 		Time: at, AgentID: a.AgentID, OwnerID: a.OwnerID, Tool: a.Tool,
 		ParamsHash: a.ParamsHash, Summary: a.Summary, Level: a.Level, Score: a.Score, Decision: policy.ActionAsk,
-		Rule: a.Rule, Outcome: outcome, ApprovalID: a.ID, Detail: detail,
+		Rule: a.Rule, Outcome: outcome, ApprovalID: a.ID, Detail: detail, SubjectHash: a.SubjectHash,
 	}
 }
 
@@ -139,7 +143,8 @@ type Request struct {
 	Score      int
 	Reasons    []string
 	Rule       string
-	Why        string // see policy.Decision
+	Why        string         // see policy.Decision
+	Subject    policy.Subject // what the call acts on, to find earlier attempts
 }
 
 // State is the answer to "may this held call go through now?".
@@ -276,21 +281,23 @@ func (s *Service) open(ctx context.Context, req Request, now time.Time) (Approva
 		links[approver] = token
 	}
 	a := Approval{
-		ID:         "apr_" + id,
-		Tokens:     tokens,
-		AgentID:    req.AgentID,
-		OwnerID:    req.OwnerID,
-		Tool:       req.Tool,
-		ParamsHash: req.ParamsHash,
-		Summary:    req.Summary,
-		Arguments:  req.Arguments,
-		Level:      req.Level,
-		Score:      req.Score,
-		Reasons:    req.Reasons,
-		Rule:       req.Rule,
-		Why:        req.Why,
-		Status:     StatusPending,
-		CreatedAt:  now,
+		ID:          "apr_" + id,
+		Tokens:      tokens,
+		AgentID:     req.AgentID,
+		OwnerID:     req.OwnerID,
+		Tool:        req.Tool,
+		ParamsHash:  req.ParamsHash,
+		Summary:     req.Summary,
+		Arguments:   req.Arguments,
+		Level:       req.Level,
+		Score:       req.Score,
+		Reasons:     req.Reasons,
+		Rule:        req.Rule,
+		Why:         req.Why,
+		SubjectArgs: req.Subject.Args,
+		SubjectHash: req.Subject.Hash,
+		Status:      StatusPending,
+		CreatedAt:   now,
 	}
 	if s.timeout > 0 {
 		a.ExpiresAt = now.Add(s.timeout)

@@ -532,11 +532,10 @@ func runApprove(ctx context.Context, cfg *config.Config, id string, reject bool,
 
 	// A warning only, as on the approval page.
 	if earlierErr != nil {
-		fmt.Fprintln(out, "  WARNING: couldn't check for an earlier attempt at this call, so it may already have happened. Check before you approve.")
+		fmt.Fprintln(out, "  WARNING: "+approval.UncheckedWarning)
 	}
 	for _, at := range earlier {
-		fmt.Fprintf(out, "  WARNING: this may already have happened. The result of an earlier attempt isn't known (%s, %s). Check before you approve.\n",
-			at.Name(), at.At.Local().Format("2006-01-02 15:04:05"))
+		fmt.Fprintln(out, "  WARNING: "+at.Warning())
 	}
 
 	term, err := openTerminal()

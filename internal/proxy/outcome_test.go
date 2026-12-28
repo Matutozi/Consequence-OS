@@ -17,6 +17,7 @@ import (
 	"github.com/matutozi/consequence-os/internal/approval"
 	"github.com/matutozi/consequence-os/internal/audit"
 	"github.com/matutozi/consequence-os/internal/gate"
+	"github.com/matutozi/consequence-os/internal/policy"
 	"github.com/matutozi/consequence-os/internal/store"
 )
 
@@ -325,6 +326,71 @@ func TestApprovalWarnsAboutAnEarlierAttempt(t *testing.T) {
 				t.Errorf("entries of the second attempt naming the first: %v, want held and forwarded = %v", linked, want)
 			}
 		})
+	}
+}
+
+// An agent that starts over sends the same order with another ID. That is
+// a different call, but the approver is still warned about the first one,
+// and the log links the two.
+func TestApprovalWarnsAboutAnotherIDForTheSameOrder(t *testing.T) {
+	st := store.NewMemory()
+	var calls atomic.Int32
+	f := newFixture(t, st)
+	engine, err := policy.NewEngine(defaultRules(), policy.Levels{"records.delete": policy.LevelIrreversible},
+		policy.WithSubjects(policy.Subjects{"records.delete": {"order_id"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.opts.Engine = engine
+	f = withUpstream(t, f, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			answerJSON(w, 200, toolTimeout)
+			return
+		}
+		answerJSON(w, 200, toolOK)
+	}))
+	del := func(order, id string) string {
+		return call("records.delete", `{"order_id":"`+order+`","amount":8400,"refund_id":"`+id+`"}`)
+	}
+	attempt := func(order, id string) (apr, page string) {
+		t.Helper()
+		apr = approvalID(t, f.do(http.MethodPost, del(order, id), nil).Body.String())
+		page = approvalPage(t, f, apr)
+		approveDirectly(t, f, apr, true)
+		f.do(http.MethodPost, del(order, id), nil)
+		return apr, page
+	}
+	first, page := attempt("1042", "rf-1")
+	if strings.Contains(page, "may already have happened") {
+		t.Error("the first request warns")
+	}
+	second, page := attempt("1042", "made-up")
+	if !strings.Contains(page, "This may already have happened") || !strings.Contains(page, first) || !strings.Contains(page, "the same order_id but different arguments") {
+		t.Errorf("the page doesn't warn about %s:\n%s", first, page)
+	}
+	if _, page := attempt("1043", "rf-2"); strings.Contains(page, "may already have happened") {
+		t.Error("another order warns")
+	}
+	subject := ""
+	linked := map[audit.Outcome]bool{}
+	for _, e := range auditTrail(t, st) {
+		if strings.Contains(e.SubjectHash+e.Summary+e.Detail, "1042") {
+			t.Errorf("the log holds the order's ID: %+v", e)
+		}
+		switch e.ApprovalID {
+		case first:
+			if subject = e.SubjectHash; subject == "" {
+				t.Errorf("%s entry has no subject", e.Outcome)
+			}
+		case second:
+			if e.SubjectHash == "" || e.SubjectHash != subject {
+				t.Errorf("%s entry's subject is %q, want the first's %q", e.Outcome, e.SubjectHash, subject)
+			}
+			linked[e.Outcome] = linked[e.Outcome] || strings.Contains(e.Detail, first)
+		}
+	}
+	if !linked[audit.OutcomeHeld] || !linked[audit.OutcomeForwarded] {
+		t.Errorf("entries of the second attempt naming the first: %v, want held and forwarded", linked)
 	}
 }
 

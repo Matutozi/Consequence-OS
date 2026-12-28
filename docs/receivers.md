@@ -78,12 +78,17 @@ A receipt works once, but that doesn't make an action happen once. If your servi
 
 So for an action that must not be repeated, take an ID for it as an argument, and act on each ID once:
 
-- **The ID comes from your own records,** such as the ID of the refund. The agent must not make one up, since a new ID on a retry would act again.
-- **Refuse calls without it.**
+- **The ID comes from your own records,** such as the ID of the refund. Create the record before the agent acts.
+- **Refuse calls without it, and any ID you don't know.** An agent that starts over may make one up, and accepting it would act again. Also check that the order and amount match the record.
+- **Let the agent look the ID up,** so one that starts over finds the same record, and sees whether it was already done.
 - **Pass it on** as the idempotency key if you call a payment provider or another API that takes one. Remember IDs for longer than anyone might retry.
 - **Don't use the receipt ID or approval ID.** Both are new for each approval.
 
-`refund_order` in [cmd/mockmcp/refund.go](../cmd/mockmcp/refund.go) is an example. Run `mockmcp` with `-lose-first-reply` to see a refund whose reply is lost. [The experiment behind this](experiments/refund-outcomes/README.md) shows it with and without the ID.
+`refund_order` in [cmd/mockmcp/refund.go](../cmd/mockmcp/refund.go) is an example, and `refunds.list` finds the IDs. `mockmcp -open-refunds 1042:8400:USD` sets which refunds the shop has decided on (that one is the default), and `-lose-first-reply` shows a refund whose reply is lost.
+
+Your approvers can also be warned when an earlier attempt on the same order may have gone through, whatever ID it had: see [What came of a call](../README.md#what-came-of-a-call).
+
+[The experiment behind this](experiments/refund-outcomes/README.md) shows it with and without the ID.
 
 ## Offline checks
 
