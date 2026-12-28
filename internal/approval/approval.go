@@ -75,6 +75,7 @@ type Approval struct {
 	Score      int             `json:"score"`             // consequence score, 0 to 100
 	Reasons    []string        `json:"reasons,omitempty"` // why it scored that, shown to the approver
 	Rule       string          `json:"rule"`
+	Why        string          `json:"why,omitempty"` // which size made it ask, shown to approvers only
 	Status     Status          `json:"status"`
 	CreatedAt  time.Time       `json:"created_at"`
 	ExpiresAt  time.Time       `json:"expires_at"` // a decision must come before this
@@ -138,6 +139,7 @@ type Request struct {
 	Score      int
 	Reasons    []string
 	Rule       string
+	Why        string // see policy.Decision
 }
 
 // State is the answer to "may this held call go through now?".
@@ -286,6 +288,7 @@ func (s *Service) open(ctx context.Context, req Request, now time.Time) (Approva
 		Score:      req.Score,
 		Reasons:    req.Reasons,
 		Rule:       req.Rule,
+		Why:        req.Why,
 		Status:     StatusPending,
 		CreatedAt:  now,
 	}

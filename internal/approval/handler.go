@@ -40,7 +40,16 @@ func (h *Handlers) Page(w http.ResponseWriter, r *http.Request) {
 	if token != "" && approver == "" {
 		note = "This approver link is not valid, so you can only view this request."
 	}
-	h.render(w, http.StatusOK, a, approver, token, note)
+	var earlier []Attempt
+	unchecked := false
+	if a.Status == StatusPending {
+		// A warning only: whatever happens here, the approver can decide.
+		if earlier, err = h.svc.EarlierAttempts(r.Context(), a); err != nil {
+			h.log.Error("earlier attempts not looked up", "approval_id", id, "err", err)
+			unchecked = true
+		}
+	}
+	h.render(w, http.StatusOK, a, approver, token, note, earlier, unchecked)
 }
 
 // Decide serves POST /approvals/{id}/decide with form fields token and
@@ -67,7 +76,7 @@ func (h *Handlers) Decide(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	h.render(w, http.StatusOK, a, "", "", "")
+	h.render(w, http.StatusOK, a, "", "", "", nil, false)
 }
 
 func (h *Handlers) fail(w http.ResponseWriter, err error) {
@@ -114,9 +123,13 @@ type pageData struct {
 	Validity  string
 	ValidTill string
 	ExpiresAt string // when a pending request stops waiting
+	// Earlier attempts at this call that may have happened, and whether
+	// looking for them failed.
+	Earlier   []Attempt
+	Unchecked bool
 }
 
-func (h *Handlers) render(w http.ResponseWriter, status int, a Approval, approver, token, note string) {
+func (h *Handlers) render(w http.ResponseWriter, status int, a Approval, approver, token, note string, earlier []Attempt, unchecked bool) {
 	now := h.svc.Now()
 	data := pageData{
 		A:         a,
@@ -128,6 +141,8 @@ func (h *Handlers) render(w http.ResponseWriter, status int, a Approval, approve
 		Token:     token,
 		Note:      note,
 		Validity:  HumanDuration(h.svc.Validity()),
+		Earlier:   earlier,
+		Unchecked: unchecked,
 	}
 	if !a.ValidUntil.IsZero() {
 		data.ValidTill = a.ValidUntil.Format("15:04 MST, 2 Jan 2006")
@@ -262,6 +277,8 @@ var pageTemplate = template.Must(template.New("approval").Parse(`<!doctype html>
   button { flex:1; font:inherit; font-weight:600; padding:12px; border-radius:8px; border:0; cursor:pointer; color:#fff; }
   .approve { background:#2b7a4b; } .reject { background:#b2352d; }
   .note { background:var(--bg); padding:10px 12px; border-radius:8px; }
+  .warning { border:1px solid var(--wait); padding:10px 12px; border-radius:8px; }
+  .warning ul { margin:8px 0; padding-left:20px; }
 </style>
 </head>
 <body>
@@ -269,6 +286,7 @@ var pageTemplate = template.Must(template.New("approval").Parse(`<!doctype html>
   <h1>Approval request</h1>
   <span class="status {{.Status}}">{{.Status}}</span>
   <p class="sentence">{{.Sentence}}</p>
+  {{if and .Approver .A.Why}}<p class="note"><strong>Why it asks:</strong> {{.A.Why}}.</p>{{end}}
   {{if .A.Reasons}}
   <p class="score">Consequence score <strong>{{.A.Score}}</strong> of 100, because:</p>
   <ul class="reasons">{{range .A.Reasons}}<li>{{.}}</li>{{end}}</ul>
@@ -280,6 +298,16 @@ var pageTemplate = template.Must(template.New("approval").Parse(`<!doctype html>
     {{range .Args}}<tr><th>{{.Name}}</th><td>{{.Value}}</td></tr>
     {{end}}
   </table>
+
+  {{if .Earlier}}
+  <div class="warning" role="note">
+    <strong>This may already have happened.</strong> The agent made this exact call before, and an earlier attempt may have gone through:
+    <ul>{{range .Earlier}}<li>{{if .ApprovalID}}Approval {{.ApprovalID}}, sent{{else}}Sent{{end}} {{.At.UTC.Format "15:04 MST, 2 Jan 2006"}}: {{if .Recorded}}its result is unknown{{else}}no result was recorded{{end}}.</li>{{end}}</ul>
+    Check before you approve. Approving lets the agent do it again.
+  </div>
+  {{else if .Unchecked}}
+  <p class="warning">Couldn't check for an earlier attempt at this call, so it may already have happened. Check before you approve.</p>
+  {{end}}
 
   {{if .Note}}<p class="note">{{.Note}}</p>{{end}}
 

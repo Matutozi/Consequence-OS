@@ -543,3 +543,25 @@ func TestDecideLocally(t *testing.T) {
 		t.Errorf("retry: state %v, want approved", got.State)
 	}
 }
+
+// Why names the policy's limit, so only an approver's link shows it: an
+// agent can open the status page.
+func TestOnlyApproversSeeWhy(t *testing.T) {
+	e := newEnv(t)
+	req := request("5000")
+	req.Why = `amount is 5000, over the limit of 50 in rule "small"`
+	id := e.check(t, req).Approval.ID
+	page := func(query string) string {
+		rec := httptest.NewRecorder()
+		newServer(e).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/approvals/"+id+query, nil))
+		return rec.Body.String()
+	}
+	if body := page("?token=" + e.token(t, id)); !strings.Contains(body, "over the limit of 50") {
+		t.Error("the approver's page doesn't say why it asks")
+	}
+	for _, query := range []string{"", "?token=wrong"} {
+		if strings.Contains(page(query), "over the limit") {
+			t.Errorf("page with %q shows the limit", query)
+		}
+	}
+}

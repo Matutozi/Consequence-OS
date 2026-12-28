@@ -141,6 +141,7 @@ func TestRun(t *testing.T) {
 		{"genkeys", []string{"-genkeys"}, "CONSEQUENCE_SIGNING_KEY_MLDSA87=", ""},
 		{"small delete", []string{"-config", path, "-tool", "records.delete", "-args", `{"amount":20}`}, "action=allow rule=small-deletes", ""},
 		{"big delete", []string{"-config", path, "-tool", "records.delete", "-args", `{"amount":5000}`}, "action=ask rule=bulk-deletes", ""},
+		{"big delete says which size", []string{"-config", path, "-tool", "records.delete", "-args", `{"amount":5000}`}, "\n  why: amount is 5000, over the limit of 50 in rule \"small-deletes\"\n", ""},
 		{"read tool", []string{"-config", path, "-tool", "notes.read"}, "level=read action=allow rule=default score=0 reversibility=read source=config", ""},
 		{"tool shows why", []string{"-config", path, "-tool", "rockets.launch"}, "score=80 reversibility=none source=config\n  because: rockets.launch isn't in the tools map, so it counts as irreversible.", ""},
 		{"summary shows the default", []string{"-config", path, "-check"}, "when no rule matches: calls scoring under 20 are allowed, the rest ask", ""},
@@ -617,6 +618,54 @@ func TestStdioAndApprove(t *testing.T) {
 	}
 	if !strings.Contains(logOut.String(), "approved") || !strings.Contains(logOut.String(), "decided by local:") {
 		t.Errorf("log:\n%s", logOut.String())
+	}
+}
+
+// -approve warns when an earlier attempt at the call may have happened, as
+// the approval page does, and still lets the person approve.
+func TestApproveWarnsAboutAnEarlierAttempt(t *testing.T) {
+	mock := buildMock(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "local.yaml")
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(stdioPolicy, "STATE", filepath.Join(dir, "state"))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		stdin, stderr, openTerminal = os.Stdin, os.Stderr, func() (io.ReadWriteCloser, error) { return os.OpenFile("/dev/tty", os.O_RDWR, 0) }
+	})
+	const refund = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"refund_order","arguments":{"refund_id":"rf-1","order_id":"1042","amount":8400,"currency":"USD"}}}`
+	attempt := func() string {
+		t.Helper()
+		stdin, stderr = strings.NewReader(refund+"\n"), &bytes.Buffer{}
+		var out bytes.Buffer
+		if err := run(context.Background(), []string{"-config", path, "-stdio", "--", mock, "-stdio", "-lose-first-reply"}, &out); err != nil {
+			t.Fatalf("-stdio: %v\n%s", err, stderr)
+		}
+		return out.String()
+	}
+	approve := func(out string) (id, shown string) {
+		t.Helper()
+		id = regexp.MustCompile(`apr_[0-9a-f]+`).FindString(out)
+		if id == "" {
+			t.Fatalf("not held: %s", out)
+		}
+		openTerminal = func() (io.ReadWriteCloser, error) { return &fakeTerminal{Reader: strings.NewReader("yes\n")}, nil }
+		var shownOut bytes.Buffer
+		if err := run(context.Background(), []string{"-config", path, "-approve", id}, &shownOut); err != nil {
+			t.Fatal(err)
+		}
+		return id, shownOut.String()
+	}
+	first, shown := approve(attempt())
+	if strings.Contains(shown, "WARNING") {
+		t.Errorf("the first attempt warns: %s", shown)
+	}
+	if out := attempt(); !strings.Contains(out, "may or may not have been made") {
+		t.Fatalf("first attempt: %s", out)
+	}
+	_, shown = approve(attempt())
+	if !strings.Contains(shown, "may already have happened") || !strings.Contains(shown, first) || !strings.Contains(shown, "Approved") {
+		t.Errorf("the second approval doesn't warn about %s: %s", first, shown)
 	}
 }
 

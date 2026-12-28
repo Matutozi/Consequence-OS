@@ -505,11 +505,19 @@ func runApprove(ctx context.Context, cfg *config.Config, id string, reject bool,
 		return err
 	}
 	a, err := st.GetApproval(ctx, id)
+	var earlier []approval.Attempt
+	var earlierErr error
+	if err == nil && a.Status == approval.StatusPending {
+		earlier, earlierErr = localApprovals(cfg, st, log).EarlierAttempts(ctx, a)
+	}
 	st.Close() // not held while the person reads and answers
 	if err != nil {
 		return fmt.Errorf("%s: %w", id, err)
 	}
 	fmt.Fprintf(out, "%s: %s\n  rule:      %s\n  score:     %d of 100\n", a.ID, a.Summary, a.Rule, a.Score)
+	if a.Why != "" {
+		fmt.Fprintf(out, "  why:       %s\n", a.Why)
+	}
 	for _, r := range a.Reasons {
 		fmt.Fprintf(out, "  because:   %s\n", r)
 	}
@@ -520,6 +528,15 @@ func runApprove(ctx context.Context, cfg *config.Config, id string, reject bool,
 	if a.Status != approval.StatusPending {
 		fmt.Fprintf(out, "It is already %s, so there is nothing to decide.\n", a.Status)
 		return nil
+	}
+
+	// A warning only, as on the approval page.
+	if earlierErr != nil {
+		fmt.Fprintln(out, "  WARNING: couldn't check for an earlier attempt at this call, so it may already have happened. Check before you approve.")
+	}
+	for _, at := range earlier {
+		fmt.Fprintf(out, "  WARNING: this may already have happened. The result of an earlier attempt isn't known (%s, %s). Check before you approve.\n",
+			at.Name(), at.At.Local().Format("2006-01-02 15:04:05"))
 	}
 
 	term, err := openTerminal()
@@ -904,6 +921,9 @@ func explain(out io.Writer, engine *policy.Engine, tool, rawArgs, rawAt string) 
 	a := d.Consequence
 	fmt.Fprintf(out, "tool=%s level=%s action=%s rule=%s score=%d reversibility=%s source=%s\n",
 		tool, d.Level, d.Action, d.Rule, a.Score, a.Reversibility, a.Source)
+	if d.Why != "" {
+		fmt.Fprintf(out, "  why: %s\n", d.Why)
+	}
 	for _, reason := range a.Reasons {
 		fmt.Fprintf(out, "  because: %s\n", reason)
 	}

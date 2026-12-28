@@ -220,3 +220,14 @@ func TestMessageHeadersCannotBeInjected(t *testing.T) {
 		t.Error("an approver address with a line break was accepted")
 	}
 }
+
+func TestEmailSaysWhy(t *testing.T) {
+	n := Notice{Approver: "ada@acme.example", Approval: Approval{ID: "apr_1", Rule: "default", Why: "ids has 21 items, over the limit of 20"}}
+	if body := emailBody(n); !strings.Contains(body, "Why it asks: ids has 21 items, over the limit of 20.\r\nPolicy rule: default\r\n") {
+		t.Errorf("email doesn't say why it asks:\n%s", body)
+	}
+	n.Approval.Why = ""
+	if body := emailBody(n); strings.Contains(body, "Why it asks") {
+		t.Errorf("email has an empty reason:\n%s", body)
+	}
+}

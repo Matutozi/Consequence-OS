@@ -99,7 +99,7 @@ func TestServer(t *testing.T) {
 			wantStatus: 200,
 			check: func(t *testing.T, r map[string]any) {
 				tools := r["tools"].([]any)
-				if len(tools) != 2 {
+				if len(tools) != 3 {
 					t.Fatalf("got %d tools", len(tools))
 				}
 				if _, has := r["resultType"]; has {

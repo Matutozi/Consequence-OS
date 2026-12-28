@@ -55,7 +55,7 @@ default_allow_below: 20
 ## Where the score goes
 
 - **Audit log:** each entry records the score. The hash chain covers it. Entries from before scores existed still verify, and show no score.
-- **Approvals:** the approval page shows the score and the reasons above the arguments.
+- **Approvals:** the approval page shows the score and the reasons above the arguments. When a size made the call ask, approvers also see which: "recipients has 250 items, over the limit of 20". The agent isn't told, since it could split one large call into several that fit.
 - **Receipts:** a v1 receipt carries the score, reversibility and source, so the receiver can see how serious the call was judged. The server issues v1 when `upstream_receiver` is set.
 
 ## What it doesn't cover

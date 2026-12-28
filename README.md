@@ -147,6 +147,7 @@ To stop the stack and delete its data, run `docker compose down -v`.
 5. **ask**: an approval is opened and each approver gets an email with their own link. The agent gets an "approval pending" result. Once someone approves, the same agent making the same call with the same arguments gets through once, within the validity window (10 minutes by default). If nobody decides within the approval timeout (1 hour by default), the request expires and the audit log records it.
 6. **allow**, or an approved retry: ConsequenceOS signs a receipt, writes the audit entry, and forwards the call. The receipt goes in the `X-Consequence-Receipt` header and in `params._meta.consequenceReceipt`.
 7. The receiver's middleware verifies the receipt with one API call before the action runs.
+8. ConsequenceOS writes a second audit entry saying what came of the call: `succeeded`, `not_done` or `unknown` (see [What came of a call](#what-came-of-a-call)).
 
 If the audit log, the approval store or receipt signing is unavailable, the call is not forwarded.
 
@@ -236,6 +237,7 @@ rules:
       - { arg: recipients, op: len_lte, value: 20 }
     action: allow               # 21 or more, none, or not a list: asks
   ```
+- **Why a call asks:** when a number or a list's length made it ask, the approver sees which, on the approval page, in the email and in local prompts: "recipients has 250 items, over the limit of 20". The agent isn't told, since it could split one large call into several that fit. To catch splitting itself, add a `limit`.
 - **Text is matched exactly,** unless the condition says `fold: true`. Then outer spaces are ignored and letter case doesn't matter, so `"Production "` matches `production`. It works with `eq`, `ne`, `in`, `not_in`, `like` and `not_like`.
 - **Argument names in another letter case:** many tool servers read `Environment` as `environment`. So deny rules, ask rules and limits also match an argument whose name differs only in case. Allow rules need the exact name, and a variant falls through and asks. Either way, a variant can only make the policy stricter.
 - **Nested arguments:** `arg` can be a dotted path, for tools that nest their arguments. `options.environment` is a field of an object, `items.*.amount` is the amount of every item in a list, and `items.0.amount` the first item's. A deny or ask rule matches when **any** value the path finds matches. An allow rule needs **every** value to match, and none missing: if one item lacks `amount`, or has the wrong type, the allow doesn't match and the call falls through. So one bad item can't ride along with good ones. `limit: { sum: items.*.amount }` adds up every item. An argument whose own name contains a dot still matches by that whole name.
@@ -422,6 +424,24 @@ During a call, an MCP server can ask the client for things. With elicitation, it
 Every decision is recorded: allowed, blocked, held, approved, declined, expired and rejected calls, each with the rule, the approver and the receipt. Entries hold a hash and a short summary of the arguments, never the raw values.
 
 An approver's decision is written to the log **before** it is saved. If the log can't take it, nothing is decided and the approver is asked to try again. If two approvers decide at once, both decisions are logged, and the one that lost gets a second entry with outcome `not_applied`. The log is append-only, so it corrects itself rather than being edited.
+
+### What came of a call
+
+A tool call that goes ahead gets a second entry, naming the same receipt and approval. The first entry is never edited.
+
+| Outcome | Meaning |
+|---|---|
+| `succeeded` | The tool's own answer reported success. |
+| `not_done` | It certainly didn't happen: the tool server couldn't be reached, or it refused the receipt for a reason such as `params_mismatch`. |
+| `unknown` | It may or may not have happened: a timeout, a dropped connection, the agent hanging up, or any error from the tool. |
+
+- **When in doubt, it's `unknown`.** A tool that reports an error may still have acted, for example when its backend did the work and the reply was lost. So a tool that clearly refused is `unknown` too: ConsequenceOS doesn't interpret the tool's text. A receipt refused as `already_used` is also `unknown`, because an earlier delivery of the same request may have run.
+- **No second entry means `unknown`.** The call may still be running, or writing the entry may have failed. A failed write is logged, and the agent still gets the tool's answer: the action may have happened, so it isn't reported as failed.
+- **Approvers are warned.** If an agent asks again for a call whose earlier attempt is `unknown` or has no second entry, the approval page (and `consequenced -approve`) says it may already have happened and names the earlier approval. It only warns. The new attempt's `held` and `forwarded` entries name the earlier approval in `detail`, so the two can be linked.
+- **What "the same call" means:** the same agent, tool and arguments. A retry with any argument changed isn't recognized.
+- **Not covered:** reads, and the Claude Code hook, which never learns what came of a call.
+
+A warning doesn't stop an action from happening twice. For that, the tool needs an ID for the action: see [Make retries safe](docs/receivers.md#5-make-retries-safe).
 
 The log is a **hash chain**. Each entry stores the previous entry's hash, and its own hash covers that link and every field. Editing, deleting or reordering an entry breaks every link after it.
 

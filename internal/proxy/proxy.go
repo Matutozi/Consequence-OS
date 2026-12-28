@@ -301,7 +301,28 @@ func (p *Proxy) forwardAllowed(w http.ResponseWriter, r *http.Request, msg messa
 		p.fail(w, msg, err)
 		return
 	}
+	if call.isTool() {
+		p.forwardTool(w, r, msg, res, body)
+		return
+	}
 	p.forward(w, r, body)
+}
+
+// forwardTool forwards an admitted tool call and records what came of it;
+// see outcome.go. The outcome is written as soon as it is known, before
+// the answer goes to the agent. Whatever stops that from happening, such
+// as the agent hanging up or a stream cut short, leaves it unknown.
+func (p *Proxy) forwardTool(w http.ResponseWriter, r *http.Request, msg message, res *gate.Result, body []byte) {
+	ctx := r.Context()
+	at := &attempt{id: msg.id, record: func(o audit.Outcome, why string) { p.gate.RecordOutcome(ctx, res.Entry, o, why) }}
+	defer func() { // deferred: the reverse proxy panics to abort a broken answer
+		why := "no answer came back that says whether it ran"
+		if ctx.Err() != nil {
+			why = "the agent hung up before the answer"
+		}
+		at.settle(audit.OutcomeUnknown, why)
+	}()
+	p.forward(w, r.WithContext(context.WithValue(ctx, attemptKey{}, at)), body)
 }
 
 // forwardWithReceipt signs a receipt for an allowed or approved call, has
@@ -342,7 +363,7 @@ func (p *Proxy) forwardWithReceipt(w http.ResponseWriter, r *http.Request, msg m
 	}
 	// The reverse proxy reads the header value from the request context.
 	r = r.WithContext(context.WithValue(r.Context(), receiptKey{}, string(encoded)))
-	p.forward(w, r, withReceipt)
+	p.forwardTool(w, r, msg, res, withReceipt)
 }
 
 // receiptKey is the context key for the receipt to send upstream.
@@ -400,6 +421,9 @@ func newReverseProxy(upstream *url.URL, token string, modify func(*http.Response
 		ModifyResponse: modify,
 		FlushInterval:  -1, // flush every write, so SSE events arrive immediately
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if at, _ := r.Context().Value(attemptKey{}).(*attempt); neverSent(err) {
+				at.settle(audit.OutcomeNotDone, "the tool server could not be reached, so nothing was sent")
+			}
 			if errors.Is(err, context.Canceled) {
 				return // the agent hung up; nobody to answer
 			}
